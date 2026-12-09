@@ -16,16 +16,40 @@
 
 typedef void *revc_locale_t;
 
+/* Defined under private C names and exported under the libc names, so the
+ * SDK headers' own prototypes of these functions don't clash with them. */
+#define REVC_LIBC(name) __asm__(#name)
+revc_locale_t revc_newlocale(int mask, const char *name, revc_locale_t base) REVC_LIBC(newlocale);
+void revc_freelocale(revc_locale_t loc) REVC_LIBC(freelocale);
+_RuneLocale *revc___runes_for_locale(revc_locale_t loc, int *mb_sb_limit) REVC_LIBC(__runes_for_locale);
+double revc_strtod_l(const char *s, char **end, revc_locale_t l) REVC_LIBC(strtod_l);
+float revc_strtof_l(const char *s, char **end, revc_locale_t l) REVC_LIBC(strtof_l);
+long double revc_strtold_l(const char *s, char **end, revc_locale_t l) REVC_LIBC(strtold_l);
+long long revc_strtoll_l(const char *s, char **end, int base, revc_locale_t l) REVC_LIBC(strtoll_l);
+int revc_snprintf_l(char *buf, size_t n, revc_locale_t l, const char *fmt, ...) REVC_LIBC(snprintf_l);
+int revc_asprintf_l(char **out, revc_locale_t l, const char *fmt, ...) REVC_LIBC(asprintf_l);
+int revc_sscanf_l(const char *s, revc_locale_t l, const char *fmt, ...) REVC_LIBC(sscanf_l);
+size_t revc_strftime_l(char *s, size_t max, const char *fmt, const struct tm *tm, revc_locale_t l) REVC_LIBC(strftime_l);
+int revc_strcoll_l(const char *a, const char *b, revc_locale_t l) REVC_LIBC(strcoll_l);
+size_t revc_strxfrm_l(char *d, const char *s, size_t n, revc_locale_t l) REVC_LIBC(strxfrm_l);
+int revc_wcscoll_l(const wchar_t *a, const wchar_t *b, revc_locale_t l) REVC_LIBC(wcscoll_l);
+size_t revc_wcsxfrm_l(wchar_t *d, const wchar_t *s, size_t n, revc_locale_t l) REVC_LIBC(wcsxfrm_l);
+size_t revc_mbsrtowcs_l(wchar_t *dst, const char **src, size_t len, mbstate_t *ps, revc_locale_t l) REVC_LIBC(mbsrtowcs_l);
+void *revc_catopen(const char *name, int flag) REVC_LIBC(catopen);
+char *revc_catgets(void *cat, int set, int num, const char *def) REVC_LIBC(catgets);
+int revc_catclose(void *cat) REVC_LIBC(catclose);
+int revc_utimensat(int fd, const char *path, const struct timespec *times, int flag) REVC_LIBC(utimensat);
+
 /* One non-null handle stands for every locale libc++ asks for. */
 static int revc_c_locale;
 
-revc_locale_t newlocale(int mask, const char *name, revc_locale_t base)
+revc_locale_t revc_newlocale(int mask, const char *name, revc_locale_t base)
 {
 	(void)mask; (void)name; (void)base;
 	return &revc_c_locale;
 }
 
-void freelocale(revc_locale_t loc) { (void)loc; }
+void revc_freelocale(revc_locale_t loc) { (void)loc; }
 
 static _RuneLocale revc_runes;
 static int revc_runes_ready;
@@ -48,7 +72,7 @@ static unsigned long revc_ctype(int c)
 	return t;
 }
 
-_RuneLocale *__runes_for_locale(revc_locale_t loc, int *mb_sb_limit)
+_RuneLocale *revc___runes_for_locale(revc_locale_t loc, int *mb_sb_limit)
 {
 	(void)loc;
 	if(!revc_runes_ready){
@@ -67,12 +91,12 @@ _RuneLocale *__runes_for_locale(revc_locale_t loc, int *mb_sb_limit)
 	return &revc_runes;
 }
 
-double strtod_l(const char *s, char **end, revc_locale_t l) { (void)l; return strtod(s, end); }
-float strtof_l(const char *s, char **end, revc_locale_t l) { (void)l; return strtof(s, end); }
-long double strtold_l(const char *s, char **end, revc_locale_t l) { (void)l; return strtold(s, end); }
-long long strtoll_l(const char *s, char **end, int base, revc_locale_t l) { (void)l; return strtoll(s, end, base); }
+double revc_strtod_l(const char *s, char **end, revc_locale_t l) { (void)l; return strtod(s, end); }
+float revc_strtof_l(const char *s, char **end, revc_locale_t l) { (void)l; return strtof(s, end); }
+long double revc_strtold_l(const char *s, char **end, revc_locale_t l) { (void)l; return strtold(s, end); }
+long long revc_strtoll_l(const char *s, char **end, int base, revc_locale_t l) { (void)l; return strtoll(s, end, base); }
 
-int snprintf_l(char *buf, size_t n, revc_locale_t l, const char *fmt, ...)
+int revc_snprintf_l(char *buf, size_t n, revc_locale_t l, const char *fmt, ...)
 {
 	(void)l;
 	va_list ap;
@@ -82,7 +106,7 @@ int snprintf_l(char *buf, size_t n, revc_locale_t l, const char *fmt, ...)
 	return r;
 }
 
-int asprintf_l(char **out, revc_locale_t l, const char *fmt, ...)
+int revc_asprintf_l(char **out, revc_locale_t l, const char *fmt, ...)
 {
 	(void)l;
 	va_list ap, ap2;
@@ -99,7 +123,7 @@ int asprintf_l(char **out, revc_locale_t l, const char *fmt, ...)
 	return n;
 }
 
-int sscanf_l(const char *s, revc_locale_t l, const char *fmt, ...)
+int revc_sscanf_l(const char *s, revc_locale_t l, const char *fmt, ...)
 {
 	(void)l;
 	va_list ap;
@@ -109,14 +133,14 @@ int sscanf_l(const char *s, revc_locale_t l, const char *fmt, ...)
 	return r;
 }
 
-size_t strftime_l(char *s, size_t max, const char *fmt, const struct tm *tm, revc_locale_t l)
+size_t revc_strftime_l(char *s, size_t max, const char *fmt, const struct tm *tm, revc_locale_t l)
 {
 	(void)l;
 	return strftime(s, max, fmt, tm);
 }
 
-int strcoll_l(const char *a, const char *b, revc_locale_t l) { (void)l; return strcmp(a, b); }
-size_t strxfrm_l(char *d, const char *s, size_t n, revc_locale_t l)
+int revc_strcoll_l(const char *a, const char *b, revc_locale_t l) { (void)l; return strcmp(a, b); }
+size_t revc_strxfrm_l(char *d, const char *s, size_t n, revc_locale_t l)
 {
 	(void)l;
 	size_t len = strlen(s);
@@ -127,8 +151,8 @@ size_t strxfrm_l(char *d, const char *s, size_t n, revc_locale_t l)
 	}
 	return len;
 }
-int wcscoll_l(const wchar_t *a, const wchar_t *b, revc_locale_t l) { (void)l; return wcscmp(a, b); }
-size_t wcsxfrm_l(wchar_t *d, const wchar_t *s, size_t n, revc_locale_t l)
+int revc_wcscoll_l(const wchar_t *a, const wchar_t *b, revc_locale_t l) { (void)l; return wcscmp(a, b); }
+size_t revc_wcsxfrm_l(wchar_t *d, const wchar_t *s, size_t n, revc_locale_t l)
 {
 	(void)l;
 	size_t len = wcslen(s);
@@ -141,7 +165,7 @@ size_t wcsxfrm_l(wchar_t *d, const wchar_t *s, size_t n, revc_locale_t l)
 }
 
 /* "C" locale: bytes are characters. */
-size_t mbsrtowcs_l(wchar_t *dst, const char **src, size_t len, mbstate_t *ps, revc_locale_t l)
+size_t revc_mbsrtowcs_l(wchar_t *dst, const char **src, size_t len, mbstate_t *ps, revc_locale_t l)
 {
 	(void)ps; (void)l;
 	const unsigned char *s = (const unsigned char *)*src;
@@ -162,12 +186,11 @@ size_t mbsrtowcs_l(wchar_t *dst, const char **src, size_t len, mbstate_t *ps, re
 }
 
 /* No message catalogs on a title. */
-void *catopen(const char *name, int flag) { (void)name; (void)flag; errno = ENOENT; return (void *)-1; }
-char *catgets(void *cat, int set, int num, const char *def) { (void)cat; (void)set; (void)num; return (char *)def; }
-int catclose(void *cat) { (void)cat; return 0; }
+void *revc_catopen(const char *name, int flag) { (void)name; (void)flag; errno = ENOENT; return (void *)-1; }
+char *revc_catgets(void *cat, int set, int num, const char *def) { (void)cat; (void)set; (void)num; return (char *)def; }
+int revc_catclose(void *cat) { (void)cat; return 0; }
 
-struct timespec;
-int utimensat(int fd, const char *path, const struct timespec *times, int flag)
+int revc_utimensat(int fd, const char *path, const struct timespec *times, int flag)
 {
 	(void)fd; (void)path; (void)times; (void)flag;
 	errno = ENOSYS;
