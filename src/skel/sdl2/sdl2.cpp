@@ -701,6 +701,13 @@ void _InputInitialiseJoys()
     PSGLOBAL(joy1id) = -1;
     PSGLOBAL(joy2id) = -1;
 
+#ifdef __PROSPERO__
+    // The DualSense is the only input on PS5: make sure SDL's controller
+    // subsystem is up before we look for pads.
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC) != 0)
+        debug("SDL_InitSubSystem(GAMECONTROLLER) failed: %s\n", SDL_GetError());
+#endif
+
     // Load our gamepad mappings
     const char* EnvControlConfig = getenv("SDL_GAMECONTROLLERCONFIG_FILE");
 
