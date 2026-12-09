@@ -48,3 +48,16 @@ The game data directory on the console defaults to `/data/reVC`
 - librw uses the GL3 backend with SDL2. It tries GL 3.3 core first and falls back to GLES.
 - Runtime shared libs are resolved by the SDK loader from `/user/homebrew/lib`, so
   the ELF has no RUNPATH.
+
+## When something goes wrong
+
+reVC writes `revc.log` in the data folder (`/data/reVC/revc.log`); the previous run's log is kept as `revc.log.old`.
+It starts with a check of the runtime libraries and game files (lines marked `MISSING`), then the
+engine output (OpenGL version, SDL errors). A crash adds a report with offsets from `main`.
+
+```bash
+./scripts/ps5/deploy.sh <ps5-ip> log          # downloads into ps5-logs/
+utils/ps5/addr2line.sh +123456                  # turn a crash offset into a function name
+```
+
+Key lines also go to the kernel log (klog), readable with a klog viewer payload if the file can't be written.

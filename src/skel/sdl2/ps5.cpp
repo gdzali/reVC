@@ -1,0 +1,134 @@
+// PS5 (ps5-payload-sdk) diagnostics: a log file, a start-up check of the
+// files reVC needs, and a crash report with addresses for addr2line.
+#ifdef __PROSPERO__
+
+#include <errno.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <ucontext.h>
+#include <unistd.h>
+
+#include <ps5/klog.h>
+
+int main(int argc, char *argv[]);
+
+static char ps5LogPath[512];
+
+static bool
+Exists(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0;
+}
+
+// write(2) only: safe inside a signal handler
+static void
+RawLog(const char *s)
+{
+	write(STDERR_FILENO, s, strlen(s));
+	klog_puts(s);
+}
+
+static void
+RawLogf(const char *fmt, ...)
+{
+	char buf[256];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	RawLog(buf);
+}
+
+static void
+CrashHandler(int sig, siginfo_t *si, void *ucv)
+{
+	ucontext_t *uc = (ucontext_t *)ucv;
+	uintptr_t base = (uintptr_t)&main;
+	uintptr_t rip = uc->uc_mcontext.mc_rip;
+	uintptr_t *rsp = (uintptr_t *)uc->uc_mcontext.mc_rsp;
+
+	RawLogf("\n*** reVC crashed: signal %d (%s), fault address %p\n", sig, strsignal(sig), si->si_addr);
+	RawLogf("*** rip %p, main %p, rip-main %+lld\n", (void *)rip, (void *)base, (long long)(rip - base));
+	RawLog("*** possible return addresses on the stack (offset from main):\n");
+	int found = 0;
+	for(int i = 0; i < 512 && found < 24; i++) {
+		uintptr_t v = rsp[i];
+		// reVC.elf is about 11 MB: keep values near main's code
+		if(v > base - (48 << 20) && v < base + (48 << 20)) {
+			RawLogf("***   %p  main%+lld\n", (void *)v, (long long)(v - base));
+			found++;
+		}
+	}
+	RawLog("*** send revc.log to the developer; map offsets with: utils/ps5/addr2line.sh <offset>\n");
+
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+
+static void
+Check(const char *path, const char *what)
+{
+	if(Exists(path))
+		printf("  ok       %s\n", path);
+	else
+		printf("  MISSING  %s  (%s)\n", path, what);
+}
+
+// Called from main() once the working directory is the data folder.
+void
+PS5_InitDiagnostics(const char *dataDir)
+{
+	snprintf(ps5LogPath, sizeof(ps5LogPath), "%s/revc.log", dataDir);
+	klog_printf("reVC: logging to %s\n", ps5LogPath);
+
+	// Keep the previous run's log, it usually has the interesting crash.
+	char old[520];
+	snprintf(old, sizeof(old), "%s.old", ps5LogPath);
+	rename(ps5LogPath, old);
+
+	if(freopen(ps5LogPath, "w", stdout) == NULL)
+		klog_printf("reVC: cannot open %s: %s\n", ps5LogPath, strerror(errno));
+	else
+		dup2(fileno(stdout), STDERR_FILENO);
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	setvbuf(stderr, NULL, _IONBF, 0);
+
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = CrashHandler;
+	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	sigemptyset(&sa.sa_mask);
+	int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+	for(int s : sigs)
+		sigaction(s, &sa, NULL);
+
+	time_t now = time(NULL);
+	char cwd[512];
+	printf("reVC PS5 build " __DATE__ " " __TIME__ ", started %s", ctime(&now));
+	printf("data dir %s, cwd %s, main at %p\n", dataDir, getcwd(cwd, sizeof(cwd)) ? cwd : "?", (void *)&main);
+
+	printf("Runtime libraries (LD_LIBRARY_PATH=%s):\n", getenv("LD_LIBRARY_PATH") ? getenv("LD_LIBRARY_PATH") : "");
+	Check("/user/homebrew/lib/libGL.so.1", "Mesa OpenGL, deploy.sh libs");
+	Check("/user/homebrew/lib/libgallium-26.2.0.so", "Mesa driver, deploy.sh libs");
+	Check("/user/homebrew/lib/libvulkan.so.1", "RADV, deploy.sh libs");
+
+	printf("Game files:\n");
+	Check("data/default.dat", "copy your GTA VC folder here");
+	Check("data/gta_vc.dat", "copy your GTA VC folder here");
+	Check("models/gta3.img", "copy your GTA VC folder here");
+	Check("models/fonts.txd", "copy your GTA VC folder here");
+	Check("TEXT/american.gxt", "reVC gamefiles");
+	Check("audio", "game audio, optional for a first test");
+	if(Exists("TEXT/turkish.gxt"))
+		printf("  ok       TEXT/turkish.gxt (Turkish available)\n");
+	printf("----\n");
+}
+
+#endif

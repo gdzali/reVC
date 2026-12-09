@@ -1412,6 +1412,10 @@ main(int argc, char *argv[])
     if(getenv("STORAGE_ROOT") == NULL)
         setenv("STORAGE_ROOT", REVC_PS5_DATA_DIR, 1);
     chdir(REVC_PS5_DATA_DIR);
+    {
+        extern void PS5_InitDiagnostics(const char *dataDir);
+        PS5_InitDiagnostics(REVC_PS5_DATA_DIR);
+    }
 #endif
 
     for(i = 1; i < argc; i++)

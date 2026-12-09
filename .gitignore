@@ -371,3 +371,4 @@ src/extras/GitSHA1.cpp
 # Turkish text built from a community translation (not ours to redistribute)
 /gamefiles/TEXT/turkish.gxt
 /utils/gxt/turkish.txt
+/ps5-logs/
