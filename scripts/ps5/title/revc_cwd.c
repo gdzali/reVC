@@ -34,6 +34,11 @@ static int revc_absolute(const char *path, char *out, size_t size)
 		strcat(tmp, path);
 	}
 
+	/* the game writes Windows paths ("/app0\\TEXT\\") */
+	for(char *c = tmp; *c; c++)
+		if(*c == '\\')
+			*c = '/';
+
 	size_t len = 0;
 	out[0] = '\0';
 	char *save = NULL;
