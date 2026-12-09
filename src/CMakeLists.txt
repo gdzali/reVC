@@ -106,6 +106,9 @@ if(PS5)
         OUTPUT_NAME "${EXECUTABLE}"
         SUFFIX ".elf"
     )
+    if(${PROJECT}_PS5_TITLE)
+        set_target_properties(${EXECUTABLE} PROPERTIES SUFFIX ".a")
+    endif()
 endif()
 
 if(${PROJECT}_AUDIO STREQUAL "OAL")
