@@ -112,6 +112,12 @@ const char *_psGetUserFilesFolder()
 	return GetMacOSUserFilesFolder();
 #else
     static char szUserFiles[256];
+#ifdef REVC_PS5_TITLE
+    // /app0 is read-only: saves and gta_vc.set live in the title's /download0.
+    strcpy(szUserFiles, REVC_PS5_WRITE_DIR "/userfiles");
+    mkdir(szUserFiles, 0755);
+    return szUserFiles;
+#endif
     strcpy(szUserFiles, "userfiles");
     _psCreateFolder(szUserFiles);
     return szUserFiles;
@@ -1433,8 +1439,15 @@ main(int argc, char *argv[])
         setenv("STORAGE_ROOT", REVC_PS5_DATA_DIR, 1);
     chdir(REVC_PS5_DATA_DIR);
     {
-        extern void PS5_InitDiagnostics(const char *dataDir);
-        PS5_InitDiagnostics(REVC_PS5_DATA_DIR);
+        // An installed title reads game data from its read-only folder (/app0)
+        // and writes the log, settings and saves to REVC_PS5_WRITE_DIR.
+        extern void PS5_InitDiagnostics(const char *dataDir, const char *logDir);
+#ifdef REVC_PS5_TITLE
+        mkdir(REVC_PS5_WRITE_DIR, 0755);
+        PS5_InitDiagnostics(REVC_PS5_DATA_DIR, REVC_PS5_WRITE_DIR);
+#else
+        PS5_InitDiagnostics(REVC_PS5_DATA_DIR, REVC_PS5_DATA_DIR);
+#endif
     }
 #endif
 

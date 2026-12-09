@@ -223,6 +223,8 @@ GetINIFilePath()
 }
 
 mINI::INIFile ini(GetINIFilePath());
+#elif defined(REVC_PS5_TITLE)
+mINI::INIFile ini(REVC_PS5_WRITE_DIR "/reVC.ini");
 #else
 mINI::INIFile ini("reVC.ini");
 #endif

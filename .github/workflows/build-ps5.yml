@@ -35,3 +35,44 @@ jobs:
         with:
           name: reVC-ps5
           path: out/
+
+  # reVC as an installed title (home-screen icon, launched by ShadowMountPlus).
+  title:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install LLVM 18, CMake, Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-18 clang-18 lld-18 cmake ninja-build pkg-config wget unzip make python3
+      - name: Fetch ps5-payload-sdk (pacbrew bundle v0.41.1)
+        run: |
+          curl -sSLO https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/v0.41.1/ps5-payload-dev.tar.gz
+          mkdir x && tar xzf ps5-payload-dev.tar.gz -C x
+          mv x/opt/ps5-payload-sdk "$HOME/ps5-payload-sdk"
+          rm -rf x ps5-payload-dev.tar.gz
+      - name: Fetch the native-app boilerplate
+        run: |
+          git clone -q https://github.com/BlackBearRevived/ps5-native-app-boilerplate.git "$HOME/native-app"
+          git -C "$HOME/native-app" checkout -q be829be897f7d7176d863bca5f41ee6c8819e67c
+          cd "$HOME/native-app" && bash tools/setup-native-dependencies.sh
+      - name: Fetch the ps5-opengl SDK v1.0.4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$HOME"
+          gh release download v1.0.4 -R BlackBearRevived/ps5-opengl -p 'ps5-opengl-sdk-1.0.4.tar.gz*'
+          sha256sum --check ps5-opengl-sdk-1.0.4.tar.gz.sha256
+          tar xzf ps5-opengl-sdk-1.0.4.tar.gz
+      - name: Build the title
+        env:
+          LLVM_CONFIG: /usr/bin/llvm-config-18
+        run: |
+          PS5_NATIVE_APP="$HOME/native-app" PS5_OPENGL_SDK="$HOME/ps5-opengl-sdk-1.0.4" \
+            ./scripts/ps5/build-title.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reVC-ps5-title
+          path: build-ps5-title/app/dist/

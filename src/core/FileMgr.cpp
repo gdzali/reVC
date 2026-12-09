@@ -41,6 +41,12 @@ static myFILE myfiles[NUMFILES];
 // Case-insensitivity on linux (from https://github.com/OneSadCookie/fcaseopen)
 void mychdir(char const *path)
 {
+#ifdef REVC_PS5_TITLE
+	// Absolute sandbox paths (/download0/...) exist as given; the
+	// case-insensitive walk would have to open the sandbox root first.
+	if(path && path[0] == '/' && chdir(path) == 0)
+		return;
+#endif
 #if defined(ANDROID)
 	if(!path) {
         return;

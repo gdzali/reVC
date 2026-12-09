@@ -21,7 +21,11 @@ header_directories(${PROJECT}_INCLUDES)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/extras/GitSHA1.cpp.in" "${CMAKE_CURRENT_BINARY_DIR}/extras/GitSHA1.cpp" @ONLY)
 list(APPEND ${PROJECT}_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/extras/GitSHA1.cpp")
 
-if(NOT ANDROID)
+if(PS5 AND ${PROJECT}_PS5_TITLE)
+    # Installed-title build: reVC becomes a static library that
+    # scripts/ps5/build-title.sh links into the title's eboot.bin.
+    add_library(${EXECUTABLE} STATIC ${${PROJECT}_SOURCES})
+elseif(NOT ANDROID)
     add_executable(${EXECUTABLE} WIN32 ${${PROJECT}_SOURCES})
 elseif(ANDROID)
     add_library(${EXECUTABLE} SHARED ${${PROJECT}_SOURCES})
@@ -89,6 +93,12 @@ if(PS5)
     target_compile_definitions(${EXECUTABLE} PRIVATE
         REVC_PS5_DATA_DIR="${${PROJECT}_PS5_DATA_DIR}"
     )
+    if(${PROJECT}_PS5_TITLE)
+        target_compile_definitions(${EXECUTABLE} PRIVATE
+            REVC_PS5_TITLE
+            REVC_PS5_WRITE_DIR="/download0"
+        )
+    endif()
     # Shared libs (libGL, libgallium, ...) are found at runtime in
     # /user/homebrew/lib by the SDK's loader; a host RUNPATH is useless there.
     set_target_properties(${EXECUTABLE} PROPERTIES

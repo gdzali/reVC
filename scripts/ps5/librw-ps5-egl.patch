@@ -1,0 +1,220 @@
+diff --git a/src/gl/gl3device.cpp b/src/gl/gl3device.cpp
+index 6a4c8dd..8010904 100644
+--- a/src/gl/gl3device.cpp
++++ b/src/gl/gl3device.cpp
+@@ -16,6 +16,22 @@
+ #include "rwgl3shader.h"
+ #include "rwgl3impl.h"
+ 
++#ifdef LIBRW_PS5_EGL
++// PS5 native title: the ps5-opengl SDK owns the display; SDL is only used
++// for input and audio. EGL draws to the console's VideoOut with window 0.
++#define EGL_NO_X11 1
++#define MESA_EGL_NO_X11_HEADERS 1
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <ps5_opengl_display.h>
++static EGLDisplay ps5EglDisplay = EGL_NO_DISPLAY;
++static EGLSurface ps5EglSurface = EGL_NO_SURFACE;
++static EGLContext ps5EglContext = EGL_NO_CONTEXT;
++static EGLint ps5EglWidth = PS5_OPENGL_NATIVE_WIDTH;
++static EGLint ps5EglHeight = PS5_OPENGL_NATIVE_HEIGHT;
++static int ps5EglSwapInterval = -1;
++#endif
++
+ #define PLUGIN_ID 0
+ 
+ namespace rw {
+@@ -1244,7 +1260,10 @@ getFramebufferRect(Raster *frameBuffer)
+ 	Rect r;
+ 	Raster *fb = frameBuffer->parent;
+ 	if(fb->type == Raster::CAMERA){
+-#ifdef LIBRW_SDL2
++#if defined(LIBRW_PS5_EGL)
++		r.w = ps5EglWidth;
++		r.h = ps5EglHeight;
++#elif defined(LIBRW_SDL2)
+ 		SDL_GetWindowSize(glGlobals.window, &r.w, &r.h);
+ #else
+ 		glfwGetFramebufferSize(glGlobals.window, &r.w, &r.h);
+@@ -1406,7 +1425,14 @@ showRaster(Raster *raster, uint32 flags)
+ //	glViewport(raster->offsetX, raster->offsetY,
+ //		raster->width, raster->height);
+ 
+-#ifdef LIBRW_SDL2
++#if defined(LIBRW_PS5_EGL)
++	{
++		int interval = (flags & Raster::FLIPWAITVSYNCH) ? 1 : 0;
++		if(interval != ps5EglSwapInterval && eglSwapInterval(ps5EglDisplay, interval))
++			ps5EglSwapInterval = interval;
++		eglSwapBuffers(ps5EglDisplay, ps5EglSurface);
++	}
++#elif defined(LIBRW_SDL2)
+ 	if(flags & Raster::FLIPWAITVSYNCH)
+ 		SDL_GL_SetSwapInterval(1);
+ 	else
+@@ -1507,6 +1533,26 @@ openSDL2(EngineOpenParams *openparams)
+ 
+ 	memset(&gl3Caps, 0, sizeof(gl3Caps));
+ 
++#ifdef LIBRW_PS5_EGL
++	// One fixed output mode; the PS5 scales it to whatever the TV accepts.
++	glGlobals.currentDisplay = 0;
++	glGlobals.numDisplays = 1;
++	rwFree(glGlobals.modes);
++	glGlobals.modes = rwNewT(DisplayMode, 2, ID_DRIVER | MEMDUR_EVENT);
++	memset(glGlobals.modes, 0, 2*sizeof(DisplayMode));
++	for(int i = 0; i < 2; i++){
++		glGlobals.modes[i].mode.format = SDL_PIXELFORMAT_RGBA8888;
++		glGlobals.modes[i].mode.w = PS5_OPENGL_NATIVE_WIDTH;
++		glGlobals.modes[i].mode.h = PS5_OPENGL_NATIVE_HEIGHT;
++		glGlobals.modes[i].mode.refresh_rate = PS5_OPENGL_NATIVE_FPS;
++		glGlobals.modes[i].depth = 32;
++	}
++	glGlobals.modes[0].flags = 0;
++	glGlobals.modes[1].flags = VIDEOMODEEXCLUSIVE;
++	glGlobals.numModes = 2;
++	return 1;
++#endif
++
+ 	/* Init SDL */
+ 	if(SDL_InitSubSystem(SDL_INIT_VIDEO)){
+ 		RWERROR((ERR_GENERAL, SDL_GetError()));
+@@ -1524,6 +1570,9 @@ openSDL2(EngineOpenParams *openparams)
+ static int
+ closeSDL2(void)
+ {
++#ifdef LIBRW_PS5_EGL
++	return 1;
++#endif
+ 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
+ 	return 1;
+ }
+@@ -1539,9 +1588,86 @@ static struct {
+ 	{ 0, 0, 0 },
+ };
+ 
++#ifdef LIBRW_PS5_EGL
++static void
++ps5EglError(const char *what)
++{
++	char msg[128];
++	snprintf(msg, sizeof(msg), "%s failed: EGL error 0x%04x", what, (unsigned)eglGetError());
++	printf("[librw-ps5] %s\n", msg);
++	RWERROR((ERR_GENERAL, msg));
++}
++
++static int
++startPS5EGL(void)
++{
++	static const EGLint configAttribs[] = {
++		EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
++		EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
++		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
++		EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8,
++		EGL_NONE,
++	};
++	static const EGLint contextAttribs[] = {
++		EGL_CONTEXT_MAJOR_VERSION_KHR, 3,
++		EGL_CONTEXT_MINOR_VERSION_KHR, 3,
++		EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR,
++		EGL_NONE,
++	};
++	EGLConfig config = nil;
++	EGLint major = 0, minor = 0, count = 0;
++
++	ps5EglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
++	if(ps5EglDisplay == EGL_NO_DISPLAY){ ps5EglError("eglGetDisplay"); return 0; }
++	if(!eglInitialize(ps5EglDisplay, &major, &minor)){ ps5EglError("eglInitialize"); return 0; }
++	if(!eglBindAPI(EGL_OPENGL_API)){ ps5EglError("eglBindAPI"); return 0; }
++	if(!eglChooseConfig(ps5EglDisplay, configAttribs, &config, 1, &count) || count != 1){
++		ps5EglError("eglChooseConfig");
++		return 0;
++	}
++	// The PS5 backend owns the output: native window handle 0, no attributes.
++	ps5EglSurface = eglCreateWindowSurface(ps5EglDisplay, config, (EGLNativeWindowType)0, nil);
++	if(ps5EglSurface == EGL_NO_SURFACE){ ps5EglError("eglCreateWindowSurface"); return 0; }
++	ps5EglContext = eglCreateContext(ps5EglDisplay, config, EGL_NO_CONTEXT, contextAttribs);
++	if(ps5EglContext == EGL_NO_CONTEXT){ ps5EglError("eglCreateContext"); return 0; }
++	if(!eglMakeCurrent(ps5EglDisplay, ps5EglSurface, ps5EglSurface, ps5EglContext)){
++		ps5EglError("eglMakeCurrent");
++		return 0;
++	}
++	eglQuerySurface(ps5EglDisplay, ps5EglSurface, EGL_WIDTH, &ps5EglWidth);
++	eglQuerySurface(ps5EglDisplay, ps5EglSurface, EGL_HEIGHT, &ps5EglHeight);
++	if(eglSwapInterval(ps5EglDisplay, 1))
++		ps5EglSwapInterval = 1;
++	printf("[librw-ps5] EGL %d.%d, surface %dx%d\n", major, minor, ps5EglWidth, ps5EglHeight);
++
++	gl3Caps.gles = false;
++	gl3Caps.glversion = 33;
++	if(!gladLoadGLLoader((GLADloadproc)eglGetProcAddress, gl3Caps.glversion)){
++		RWERROR((ERR_GENERAL, "gladLoadGLLoader failed"));
++		return 0;
++	}
++	printf("OpenGL version: %s\n", glGetString(GL_VERSION));
++
++	glGlobals.window = nil;
++	glGlobals.glcontext = nil;
++	if(glGlobals.pWindow)
++		*glGlobals.pWindow = nil;
++	glGlobals.winWidth = ps5EglWidth;
++	glGlobals.winHeight = ps5EglHeight;
++	glGlobals.presentWidth = 0;
++	glGlobals.presentHeight = 0;
++	glGlobals.presentOffX = 0;
++	glGlobals.presentOffY = 0;
++	return 1;
++}
++#endif
++
+ static int
+ startSDL2(void)
+ {
++#ifdef LIBRW_PS5_EGL
++	return startPS5EGL();
++#endif
+ 	SDL_Window *win;
+ 	SDL_GLContext ctx;
+ 	DisplayMode *mode;
+@@ -1599,6 +1725,18 @@ startSDL2(void)
+ static int
+ stopSDL2(void)
+ {
++#ifdef LIBRW_PS5_EGL
++	if(ps5EglDisplay != EGL_NO_DISPLAY){
++		eglMakeCurrent(ps5EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++		if(ps5EglContext != EGL_NO_CONTEXT) eglDestroyContext(ps5EglDisplay, ps5EglContext);
++		if(ps5EglSurface != EGL_NO_SURFACE) eglDestroySurface(ps5EglDisplay, ps5EglSurface);
++		eglTerminate(ps5EglDisplay);
++	}
++	ps5EglDisplay = EGL_NO_DISPLAY;
++	ps5EglSurface = EGL_NO_SURFACE;
++	ps5EglContext = EGL_NO_CONTEXT;
++	return 1;
++#endif
+ 	SDL_GL_DeleteContext(glGlobals.glcontext);
+ 	SDL_DestroyWindow(glGlobals.window);
+ 	return 1;
+@@ -1951,13 +2089,21 @@ deviceSystemSDL2(DeviceReq req, void *arg, int32 n)
+ 		return glGlobals.currentDisplay;
+ 
+ 	case DEVICESETSUBSYSTEM:
++#ifdef LIBRW_PS5_EGL
++		if (n >= 1)
++#else
+ 		if (n >= SDL_GetNumVideoDisplays())
++#endif
+ 			return 0;
+ 		glGlobals.currentDisplay = n;
+ 		return 1;
+ 
+ 	case DEVICEGETSUBSSYSTEMINFO: {
++#ifdef LIBRW_PS5_EGL
++		const char *display_name = n == 0 ? "PlayStation 5" : nil;
++#else
+ 		const char *display_name = SDL_GetDisplayName(n);
++#endif
+ 		if (display_name == nil)
+ 			return 0;
+ 		strncpy(((SubSystemInfo*)arg)->name, display_name, sizeof(SubSystemInfo::name));

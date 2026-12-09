@@ -149,10 +149,12 @@ ProbeGpuMemory(void)
 }
 
 // Called from main() once the working directory is the data folder.
+// The log goes to logDir: the data folder for a payload, /download0 for an
+// installed title (whose data folder /app0 is read-only).
 void
-PS5_InitDiagnostics(const char *dataDir)
+PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 {
-	snprintf(ps5LogPath, sizeof(ps5LogPath), "%s/revc.log", dataDir);
+	snprintf(ps5LogPath, sizeof(ps5LogPath), "%s/revc.log", logDir);
 	klog_printf("reVC: logging to %s\n", ps5LogPath);
 
 	// Keep the previous run's log, it usually has the interesting crash.
@@ -181,12 +183,16 @@ PS5_InitDiagnostics(const char *dataDir)
 	printf("reVC PS5 build " __DATE__ " " __TIME__ ", started %s", ctime(&now));
 	printf("data dir %s, cwd %s, main at %p\n", dataDir, getcwd(cwd, sizeof(cwd)) ? cwd : "?", (void *)&main);
 
+#ifdef REVC_PS5_TITLE
+	printf("Running as an installed title: graphics from the ps5-opengl SDK, saves in %s\n", logDir);
+#else
 	printf("Runtime libraries (LD_LIBRARY_PATH=%s):\n", getenv("LD_LIBRARY_PATH") ? getenv("LD_LIBRARY_PATH") : "");
 	Check("/user/homebrew/lib/libGL.so.1", "Mesa OpenGL, deploy.sh libs");
 	Check("/user/homebrew/lib/libEGL.so.1", "Mesa EGL (SDL makes the GL context with it), deploy.sh libs");
 	Check("/user/homebrew/lib/libGLESv2.so.2", "Mesa GLES, deploy.sh libs");
 	Check("/user/homebrew/lib/libgallium-26.2.0.so", "Mesa driver, deploy.sh libs");
 	Check("/user/homebrew/lib/libvulkan.so.1", "RADV, deploy.sh libs");
+#endif
 
 	printf("Game files:\n");
 	Check("data/default.dat", "copy your GTA VC folder here");
@@ -197,7 +203,9 @@ PS5_InitDiagnostics(const char *dataDir)
 	Check("audio", "game audio, optional for a first test");
 	if(Exists("TEXT/turkish.gxt"))
 		printf("  ok       TEXT/turkish.gxt (Turkish available)\n");
+#ifndef REVC_PS5_TITLE
 	ProbeGpuMemory();
+#endif
 	printf("----\n");
 }
 
