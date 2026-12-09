@@ -43,8 +43,19 @@ function Get-Log {
         if (-not $LASTEXITCODE) { Write-Host "saved ps5-logs/$f" }
     }
 }
+# Installed title: its log lives in /download0 (a disk image), so the title
+# serves it on TCP 9030 (previous run first, then the current one).
+function Get-TitleLog {
+    New-Item -ItemType Directory -Force ps5-logs | Out-Null
+    $c = New-Object Net.Sockets.TcpClient($PS5Host, 9030)
+    $s = $c.GetStream(); $ms = New-Object IO.MemoryStream
+    $s.CopyTo($ms); $c.Close()
+    [IO.File]::WriteAllBytes((Join-Path (Get-Location) 'ps5-logs/title.log'), $ms.ToArray())
+    "saved ps5-logs/title.log ($($ms.Length) bytes)"
+}
+
 switch ($What) {
-    'libs' { Deploy-Libs } 'gamefiles' { Deploy-Gamefiles } 'run' { Start-Payload } 'log' { Get-Log }
+    'libs' { Deploy-Libs } 'gamefiles' { Deploy-Gamefiles } 'run' { Start-Payload } 'log' { Get-Log } 'titlelog' { Get-TitleLog }
     'all' { Deploy-Libs; Deploy-Gamefiles; Start-Payload }
     default { throw "unknown step $What" }
 }

@@ -148,6 +148,72 @@ ProbeGpuMemory(void)
 	printf("GPU memory: available in [0, 16 GiB): %zu MiB at 0x%llx (ret 0x%08x)\n", z2 >> 20, (long long)s2, (unsigned)r);
 }
 
+#ifdef REVC_PS5_TITLE
+#include <netinet/in.h>
+#include <pthread.h>
+#include <sys/socket.h>
+
+// A title's /download0 is a disk image FTP can't read, so the title serves its
+// logs over TCP: `deploy.ps1 <ip> titlelog` (or any raw TCP client on port
+// REVC_PS5_LOG_PORT) gets the previous run's log (usually the crash) and then
+// the current one.
+#define REVC_PS5_LOG_PORT 9030
+
+static void
+SendFile(int fd, const char *path)
+{
+	char buf[4096];
+	snprintf(buf, sizeof(buf), "===== %s =====\n", path);
+	send(fd, buf, strlen(buf), 0);
+	FILE *f = fopen(path, "rb");
+	if(f == NULL){
+		snprintf(buf, sizeof(buf), "(cannot open: %s)\n", strerror(errno));
+		send(fd, buf, strlen(buf), 0);
+		return;
+	}
+	size_t n;
+	while((n = fread(buf, 1, sizeof(buf), f)) > 0)
+		if(send(fd, buf, n, 0) < 0)
+			break;
+	fclose(f);
+}
+
+static void *
+LogServer(void *)
+{
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	if(s < 0){
+		printf("log server: socket failed: %s\n", strerror(errno));
+		return NULL;
+	}
+	int one = 1;
+	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons(REVC_PS5_LOG_PORT);
+	addr.sin_addr.s_addr = htonl(INADDR_ANY);
+	if(bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 4) != 0){
+		printf("log server: port %d unavailable: %s\n", REVC_PS5_LOG_PORT, strerror(errno));
+		close(s);
+		return NULL;
+	}
+	printf("log server listening on TCP port %d\n", REVC_PS5_LOG_PORT);
+	char old[520];
+	snprintf(old, sizeof(old), "%s.old", ps5LogPath);
+	for(;;){
+		int c = accept(s, NULL, NULL);
+		if(c < 0)
+			continue;
+		fflush(stdout);
+		SendFile(c, old);
+		SendFile(c, ps5LogPath);
+		close(c);
+	}
+	return NULL;
+}
+#endif
+
 // Called from main() once the working directory is the data folder.
 // The log goes to logDir: the data folder for a payload, /download0 for an
 // installed title (whose data folder /app0 is read-only).
@@ -205,6 +271,12 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 		printf("  ok       TEXT/turkish.gxt (Turkish available)\n");
 #ifndef REVC_PS5_TITLE
 	ProbeGpuMemory();
+#else
+	{
+		pthread_t thread;
+		if(pthread_create(&thread, NULL, LogServer, NULL) == 0)
+			pthread_detach(thread);
+	}
 #endif
 	printf("----\n");
 }
