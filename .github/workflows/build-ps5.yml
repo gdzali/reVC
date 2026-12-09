@@ -24,10 +24,13 @@ jobs:
         env:
           LLVM_CONFIG: /usr/bin/llvm-config-18
         run: ./scripts/ps5/build.sh
-      - name: Collect payload and runtime libs
+      - name: Collect payload, launcher and runtime libs
+        env:
+          LLVM_CONFIG: /usr/bin/llvm-config-18
         run: |
           mkdir -p out/lib
           cp build-ps5/src/reVC.elf out/
+          "$HOME/ps5-payload-sdk/bin/prospero-clang" -O2 -o out/launch-revc.elf             scripts/ps5/launcher/launch-revc.c -lSceSystemService -lSceUserService
           for f in libGL.so.1 libEGL.so.1 libGLESv2.so.2 libgallium-26.2.0.so libvulkan.so.1; do
             cp -L "$HOME/ps5-payload-sdk/target/user/homebrew/lib/$f" out/lib/
           done
