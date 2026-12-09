@@ -752,7 +752,8 @@ void _InputInitialiseJoys()
     // The DualSense is the only input on PS5: make sure SDL's controller
     // subsystem is up before we look for pads.
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC) != 0)
-        debug("SDL_InitSubSystem(GAMECONTROLLER) failed: %s\n", SDL_GetError());
+        printf("SDL_InitSubSystem(GAMECONTROLLER) failed: %s\n", SDL_GetError());
+    printf("SDL joysticks: %d\n", SDL_NumJoysticks());
 #endif
 
     // Load our gamepad mappings
@@ -1440,6 +1441,7 @@ main(int argc, char *argv[])
     extern void PS5_Stage(const char *what);
     PS5_Stage("main() entered");
 #define PS5_STAGE(s) PS5_Stage(s)
+extern volatile int ps5Frames, ps5JoyId;
 #else
 #define PS5_STAGE(s)
 #endif
@@ -1648,6 +1650,10 @@ main(int argc, char *argv[])
         while( !RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart && !SDL_QuitRequested())
 #endif
         {
+#ifdef REVC_PS5_TITLE
+            ps5Frames++;
+            ps5JoyId = PSGLOBAL(joy1id);
+#endif
             inputEventHandler();
 
 #ifndef MASTER

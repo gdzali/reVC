@@ -361,6 +361,7 @@ StackDumpHandler(int sig)
 }
 
 extern "C" char revc_last_path[256];
+volatile int ps5Frames, ps5JoyId = -1;
 
 static void *
 Watchdog(void *)
@@ -369,14 +370,15 @@ Watchdog(void *)
 	for(;;) {
 		sleep(1);
 		if(++seconds % 5 == 0)
-			RawLogf("\n[alive] %d s, stage %d, last file %s\n", seconds, ps5StageCount, revc_last_path);
+			RawLogf("\n[alive] %d s, stage %d, frames %d, pad %d, last file %s\n", seconds, ps5StageCount,
+				ps5Frames, ps5JoyId, revc_last_path);
 		int n = ps5StageCount;
 		if(n != last) {
 			last = n;
 			still = 0;
 			continue;
 		}
-		if(++still == 20 && dumps < 4) {
+		if(++still == 20 && dumps < 4 && ps5Frames == 0) {
 			dumps++;
 			still = 0;
 			pthread_kill(ps5MainThread, SIGUSR2);
