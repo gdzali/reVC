@@ -20,11 +20,19 @@ int main(int argc, char *argv[]);
 
 static char ps5LogPath[512];
 
+char *casepath(char const *path, bool checkPathFirst);
+
 static bool
 Exists(const char *path)
 {
 	struct stat st;
-	return stat(path, &st) == 0;
+	if(stat(path, &st) == 0)
+		return true;
+	// PC copies mix letter case (Text/, DATA/...); the game resolves that with casepath()
+	char *real = casepath(path, false);
+	bool ok = real && stat(real, &st) == 0;
+	free(real);
+	return ok;
 }
 
 // write(2) only: safe inside a signal handler
