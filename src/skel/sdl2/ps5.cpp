@@ -166,6 +166,23 @@ ProbeGpuMemory(void)
 // the current one.
 #define REVC_PS5_LOG_PORT 9030
 
+// Start-up milestones, kept in memory and streamed live: they reach the PC
+// even when the process dies too fast for the log file to be read.
+static const char *volatile ps5Stages[64];
+static volatile int ps5StageCount;
+static int ps5OpenLogErrno = -1;
+
+void
+PS5_Stage(const char *what)
+{
+	int n = ps5StageCount;
+	if(n < 64){
+		ps5Stages[n] = what;
+		ps5StageCount = n + 1;
+	}
+	printf("[stage] %s\n", what);
+}
+
 static void
 SendFile(int fd, const char *path)
 {
@@ -212,9 +229,36 @@ LogServer(void *)
 		int c = accept(s, NULL, NULL);
 		if(c < 0)
 			continue;
-		fflush(stdout);
+		char line[256];
+		snprintf(line, sizeof(line), "log file %s: %s\n", ps5LogPath,
+		         ps5OpenLogErrno == 0 ? "open" : strerror(ps5OpenLogErrno));
+		send(c, line, strlen(line), 0);
 		SendFile(c, old);
-		SendFile(c, ps5LogPath);
+		snprintf(line, sizeof(line), "===== live (stages, then %s) =====\n", ps5LogPath);
+		send(c, line, strlen(line), 0);
+		// Stream until the PC hangs up: stages as they happen, then the file's tail.
+		int sentStages = 0;
+		long sentBytes = 0;
+		bool alive = true;
+		while(alive){
+			while(sentStages < ps5StageCount && alive){
+				snprintf(line, sizeof(line), "stage %d: %s\n", sentStages, ps5Stages[sentStages]);
+				alive = send(c, line, strlen(line), 0) >= 0;
+				sentStages++;
+			}
+			FILE *f = fopen(ps5LogPath, "rb");
+			if(f){
+				char buf[2048];
+				size_t n;
+				fseek(f, sentBytes, SEEK_SET);
+				while(alive && (n = fread(buf, 1, sizeof(buf), f)) > 0){
+					alive = send(c, buf, n, 0) >= 0;
+					sentBytes += n;
+				}
+				fclose(f);
+			}
+			usleep(20000);
+		}
 		close(c);
 	}
 	return NULL;
@@ -237,10 +281,17 @@ OpenLog(const char *logDir)
 	snprintf(old, sizeof(old), "%s.old", ps5LogPath);
 	rename(ps5LogPath, old);
 
-	if(freopen(ps5LogPath, "w", stdout) == NULL)
+	if(freopen(ps5LogPath, "w", stdout) == NULL){
+#ifdef REVC_PS5_TITLE
+		ps5OpenLogErrno = errno;
+#endif
 		klog_printf("reVC: cannot open %s: %s\n", ps5LogPath, strerror(errno));
-	else
+	}else{
+#ifdef REVC_PS5_TITLE
+		ps5OpenLogErrno = 0;
+#endif
 		dup2(fileno(stdout), STDERR_FILENO);
+	}
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	setvbuf(stderr, NULL, _IONBF, 0);
 
@@ -278,11 +329,17 @@ PS5_TitleEarlyInit(void)
 	setvbuf(stdout, NULL, _IONBF, 0);
 	printf("reVC title starting (log opened before static constructors)\n");
 	atexit(HoldAtExit);
+	signal(SIGPIPE, SIG_IGN); // a PC hanging up must not kill the game
 	pthread_t thread;
 	if(pthread_create(&thread, NULL, LogServer, NULL) == 0)
 		pthread_detach(thread);
 	else
 		printf("log server: pthread_create failed\n");
+	PS5_Stage("preinit: log server started");
+	// Give the PC a moment to connect before static constructors run.
+	for(int i = 0; i < 20; i++)
+		usleep(100000);
+	PS5_Stage("preinit done, running static constructors");
 }
 __attribute__((section(".preinit_array"), used))
 static void (*const ps5TitlePreinit)(void) = PS5_TitleEarlyInit;

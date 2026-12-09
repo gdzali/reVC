@@ -1415,6 +1415,13 @@ main(int argc, char *argv[])
 {
     RwV2d pos;
     RwInt32 i;
+#ifdef REVC_PS5_TITLE
+    extern void PS5_Stage(const char *what);
+    PS5_Stage("main() entered");
+#define PS5_STAGE(s) PS5_Stage(s)
+#else
+#define PS5_STAGE(s)
+#endif
 
 #ifdef USE_CUSTOM_ALLOCATOR
     InitMemoryMgr();
@@ -1466,8 +1473,10 @@ main(int argc, char *argv[])
      * Initialize the platform independent data.
      * This will in turn initialize the platform specific data...
      */
+    PS5_STAGE("rsINITIALIZE");
     if( RsEventHandler(rsINITIALIZE, nil) == rsEVENTERROR )
     {
+        PS5_STAGE("rsINITIALIZE failed");
         return FALSE;
     }
 
@@ -1491,12 +1500,15 @@ main(int argc, char *argv[])
     /*
      * Initialize the 3D (RenderWare) components of the app...
      */
+    PS5_STAGE("rsRWINITIALIZE (RenderWare + EGL)");
     if( rsEVENTERROR == RsEventHandler(rsRWINITIALIZE, &openParams) )
     {
+        PS5_STAGE("rsRWINITIALIZE failed");
         RsEventHandler(rsTERMINATE, nil);
 
         return 0;
     }
+    PS5_STAGE("RenderWare up, entering the game loop");
 
     psPostRWinit();
 
