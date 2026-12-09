@@ -50,7 +50,7 @@ sdk="$stage/.deps/native/ps5-payload-sdk"
 cp "$gl/lib/libSceAgc.so" "$gl/lib/libSceAgcDriver.so" "$sdk/target/lib/"
 
 cp "$PS5_OPENGL_SDK/native-app/app_heap.c" "$stage/src/app_heap.c"
-cp scripts/ps5/title/revc_title.c scripts/ps5/title/revc_locale.c scripts/ps5/title/revc_sysstubs.c "$stage/src/"
+cp scripts/ps5/title/revc_title.c scripts/ps5/title/revc_locale.c scripts/ps5/title/revc_sysstubs.c scripts/ps5/title/revc_cwd.c "$stage/src/"
 cp scripts/ps5/title/param.json "$stage/sce_sys/param.json"
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp scripts/ps5/title/ps5-pie.ld "$stage/tooling/native/ps5-pie.ld"
@@ -87,7 +87,7 @@ crt="$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a"
 
 cat > "$stage/.env" <<EOF
 APP_STATIC_ARCHIVES=vendor/librevc_group.a
-APP_WRAP_SYMBOLS=malloc calloc realloc free posix_memalign malloc_usable_size
+APP_WRAP_SYMBOLS=malloc calloc realloc free posix_memalign malloc_usable_size chdir getcwd realpath
 USE_CCACHE=0
 EOF
 
