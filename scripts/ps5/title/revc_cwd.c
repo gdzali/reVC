@@ -77,7 +77,7 @@ int __wrap_chdir(const char *path)
 	if(r == 0)
 		strcpy(revc_cwd, abs);
 	else
-		fprintf(stderr, "\nchdir %s (asked %s) failed: errno %d\n", abs, path, errno);
+		fprintf(stdout, "\nchdir %s (asked %s) failed: errno %d\n", abs, path, errno);
 	return r;
 }
 
@@ -195,7 +195,7 @@ static void revc_fixcase(char *abs)
 			if(!found){
 				if(end) *end = '/';
 				if(revc_fixcase_logged++ < 40)
-					fprintf(stderr, "\npath: no match for %s (%s, %d entries: %s)\n",
+					fprintf(stdout, "\npath: no match for %s (%s, %d entries: %s)\n",
 						abs, d ? "folder listed" : "folder not readable", entries, seen);
 				return;
 			}
@@ -242,8 +242,13 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 {
 	REVC_ABS(path, b);
 	FILE *f = __real_fopen(path_abs, mode);
+	static int opens;
+	if(opens++ < 12)
+		fprintf(stdout, "
+fopen %s (%s) -> %p
+", path_abs, mode, (void *)f);
 	if(f == NULL && mode && mode[0] == 'r' && revc_fixcase_logged++ < 40)
-		fprintf(stderr, "\nfopen %s (asked %s, cwd %s) failed: errno %d\n", path_abs, path, revc_cwd, errno);
+		fprintf(stdout, "\nfopen %s (asked %s, cwd %s) failed: errno %d\n", path_abs, path, revc_cwd, errno);
 	return f;
 }
 FILE *__wrap_freopen(const char *path, const char *mode, FILE *f) { REVC_ABS(path, b); return __real_freopen(path_abs, mode, f); }
