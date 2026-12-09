@@ -50,7 +50,7 @@ sdk="$stage/.deps/native/ps5-payload-sdk"
 cp "$gl/lib/libSceAgc.so" "$gl/lib/libSceAgcDriver.so" "$sdk/target/lib/"
 
 cp "$PS5_OPENGL_SDK/native-app/app_heap.c" "$stage/src/app_heap.c"
-cp scripts/ps5/title/revc_title.c scripts/ps5/title/revc_locale.c "$stage/src/"
+cp scripts/ps5/title/revc_title.c scripts/ps5/title/revc_locale.c scripts/ps5/title/revc_sysstubs.c "$stage/src/"
 cp scripts/ps5/title/param.json "$stage/sce_sys/param.json"
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp scripts/ps5/title/ps5-pie.ld "$stage/tooling/native/ps5-pie.ld"
@@ -92,4 +92,10 @@ USE_CCACHE=0
 EOF
 
 make -C "$stage" --no-print-directory app
+needed=$(llvm-readelf-18 -d "$stage/build/llvm-pie.elf" | grep NEEDED || true)
+echo "$needed"
+if echo "$needed" | grep -E 'libkernel_sys|libSceKeyboard|libSceImeDialog'; then
+    echo "the title imports from a module a game can't load" >&2
+    exit 3
+fi
 echo "Built title folder: $stage/dist/PPSA97300"
