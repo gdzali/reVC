@@ -247,7 +247,25 @@ psNativeTextureSupport(void)
  */
 
 static void _psInitializeVibration() {}
-static void _psHandleVibration() {}
+// Same rules as the XInput path in CPad: ShakeFreq 0..255 drives both motors for ShakeDur ms.
+static void _psHandleVibration()
+{
+    CPad *pad = CPad::GetPad(0);
+    if (pad->ShakeDur < CTimer::GetTimeStepInMilliseconds())
+        pad->ShakeDur = 0;
+    else
+        pad->ShakeDur -= CTimer::GetTimeStepInMilliseconds();
+    if (pad->ShakeDur == 0)
+        pad->ShakeFreq = 0;
+
+    static uint8 lastFreq = 0;
+    if (gamepad1 == nullptr || (pad->ShakeFreq == 0 && lastFreq == 0))
+        return;
+    uint16 motor = (uint16)((float)pad->ShakeFreq / 255.0f * 0xffff);
+    // re-armed every frame while shaking; 100 ms covers a dropped frame
+    SDL_GameControllerRumble(gamepad1, motor, motor, motor ? 100 : 0);
+    lastFreq = pad->ShakeFreq;
+}
 
 /*
  *****************************************************************************
@@ -1955,6 +1973,13 @@ void CapturePad(RwInt32 padID)
         ControlsManager.m_NewState.buttons[i] = state;
         ControlsManager.m_NewState.mappedButtons[i] = !!state;
     }
+
+#ifdef __PROSPERO__
+    // The DualSense has no Select/Back button: the touchpad click takes its
+    // place (change camera view / PS2 Select), as in the PlayStation ports.
+    if (SDL_GameControllerGetButton(gamepad, SDL_CONTROLLER_BUTTON_TOUCHPAD))
+        ControlsManager.m_NewState.mappedButtons[SDL_CONTROLLER_BUTTON_BACK] = true;
+#endif
 
     ControlsManager.m_NewState.numButtons = SDL_CONTROLLER_BUTTON_MAX - 1;
     ControlsManager.m_NewState.id = joyId;

@@ -542,6 +542,8 @@ CMenuManager::CMenuManager()
 #ifdef GAMEPAD_MENU
 #ifdef __SWITCH__
 	m_PrefsControllerType = CONTROLLER_NINTENDO_SWITCH;
+#elif defined(__PROSPERO__)
+	m_PrefsControllerType = CONTROLLER_DUALSHOCK4; // DualSense: same layout and PlayStation button icons
 #else
 	m_PrefsControllerType = CONTROLLER_XBOXONE;
 #endif

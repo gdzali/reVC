@@ -61,3 +61,13 @@ utils/ps5/addr2line.sh +123456                  # turn a crash offset into a fun
 ```
 
 Key lines also go to the kernel log (klog), readable with a klog viewer payload if the file can't be written.
+
+## Controller
+
+The DualSense works through the SDL PS5 joystick driver, which supplies its own mapping
+(`gamecontrollerdb.txt` has no FreeBSD entries, so it doesn't interfere).
+
+- Button prompts default to PlayStation icons (Options > Controls > Gamepad type: DualShock 4).
+- The touchpad click acts as Select/Back (change camera view), since the DualSense has no Select button.
+- Options opens the pause menu. The PS button stays with the system.
+- Vibration follows the game's rumble (turn it on in the controller options).
