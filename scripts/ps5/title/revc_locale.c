@@ -326,3 +326,17 @@ int revc_klog_printf(const char *fmt, ...)
 	va_end(ap);
 	return r;
 }
+
+int revc___mb_cur_max(void) REVC_LIBC(___mb_cur_max);
+int revc___mb_cur_max(void) { return 1; }
+
+int revc_klog_puts(const char *s) REVC_LIBC(klog_puts);
+int revc_klog_puts(const char *s) { return fputs(s, stderr); }
+
+char *revc_strsignal(int sig) REVC_LIBC(strsignal);
+char *revc_strsignal(int sig)
+{
+	static char buf[32];
+	snprintf(buf, sizeof(buf), "signal %d", sig);
+	return buf;
+}
