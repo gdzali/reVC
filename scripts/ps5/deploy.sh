@@ -14,7 +14,7 @@ FTP="ftp://$HOST:2121"
 
 libs() {
     # OpenGL on PS5 = Mesa zink over RADV; these are loaded from /user/homebrew/lib.
-    for f in libGL.so.1 libgallium-26.2.0.so libvulkan.so.1; do
+    for f in libGL.so.1 libEGL.so.1 libGLESv2.so.2 libgallium-26.2.0.so libvulkan.so.1; do
         echo "upload $f"
         curl -sS --ftp-create-dirs -T "$LIBDIR/$f" "$FTP/user/homebrew/lib/$f"
     done

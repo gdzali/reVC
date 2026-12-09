@@ -36,7 +36,7 @@ The game data directory on the console defaults to `/data/reVC`
 3. From this repo:
 
 ```bash
-./scripts/ps5/deploy.sh <ps5-ip> libs        # libGL, libgallium, libvulkan -> /user/homebrew/lib
+./scripts/ps5/deploy.sh <ps5-ip> libs        # libGL, libEGL, libGLESv2, libgallium, libvulkan -> /user/homebrew/lib
 ./scripts/ps5/deploy.sh <ps5-ip> gamefiles   # reVC's extra files -> /data/reVC
 ./scripts/ps5/deploy.sh <ps5-ip> run         # send reVC.elf to elfldr
 ```

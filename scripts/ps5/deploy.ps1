@@ -18,7 +18,7 @@ function Send-Ftp($local, $remote) {
     if ($LASTEXITCODE) { throw "FTP upload failed: $remote" }
 }
 function Deploy-Libs {
-    foreach ($f in 'libGL.so.1', 'libgallium-26.2.0.so', 'libvulkan.so.1') {
+    foreach ($f in 'libGL.so.1', 'libEGL.so.1', 'libGLESv2.so.2', 'libgallium-26.2.0.so', 'libvulkan.so.1') {
         Send-Ftp (Join-Path $LibDir $f) "/user/homebrew/lib/$f"
     }
 }

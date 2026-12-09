@@ -124,6 +124,8 @@ PS5_InitDiagnostics(const char *dataDir)
 
 	printf("Runtime libraries (LD_LIBRARY_PATH=%s):\n", getenv("LD_LIBRARY_PATH") ? getenv("LD_LIBRARY_PATH") : "");
 	Check("/user/homebrew/lib/libGL.so.1", "Mesa OpenGL, deploy.sh libs");
+	Check("/user/homebrew/lib/libEGL.so.1", "Mesa EGL (SDL makes the GL context with it), deploy.sh libs");
+	Check("/user/homebrew/lib/libGLESv2.so.2", "Mesa GLES, deploy.sh libs");
 	Check("/user/homebrew/lib/libgallium-26.2.0.so", "Mesa driver, deploy.sh libs");
 	Check("/user/homebrew/lib/libvulkan.so.1", "RADV, deploy.sh libs");
 
