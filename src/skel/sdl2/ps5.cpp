@@ -158,6 +158,7 @@ ProbeGpuMemory(void)
 // REVC_PS5_LOG_PORT) gets the previous run's log (usually the crash) and then
 // the current one.
 #define REVC_PS5_LOG_PORT 9030
+static volatile int ps5LogFetched;
 
 static void
 SendFile(int fd, const char *path)
@@ -209,6 +210,7 @@ LogServer(void *)
 		SendFile(c, old);
 		SendFile(c, ps5LogPath);
 		close(c);
+		ps5LogFetched = 1;
 	}
 	return NULL;
 }
@@ -274,8 +276,20 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 #else
 	{
 		pthread_t thread;
-		if(pthread_create(&thread, NULL, LogServer, NULL) == 0)
+		if(pthread_create(&thread, NULL, LogServer, NULL) == 0){
 			pthread_detach(thread);
+			// The previous run may have crashed, taking its log server with it:
+			// give the PC 30 s to fetch that log before the game starts.
+			char old[520];
+			snprintf(old, sizeof(old), "%s.old", ps5LogPath);
+			struct stat st;
+			if(stat(old, &st) == 0){
+				printf("waiting up to 30 s for the previous log to be fetched\n");
+				fflush(stdout);
+				for(int i = 0; i < 300 && !ps5LogFetched; i++)
+					usleep(100000);
+			}
+		}
 	}
 #endif
 	printf("----\n");
