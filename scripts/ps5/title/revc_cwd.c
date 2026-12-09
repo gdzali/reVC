@@ -6,6 +6,7 @@
  * --wrap to these versions.
  */
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -75,6 +76,8 @@ int __wrap_chdir(const char *path)
 	int r = __real_chdir(abs);
 	if(r == 0)
 		strcpy(revc_cwd, abs);
+	else
+		fprintf(stderr, "\nchdir %s (asked %s) failed: errno %d\n", abs, path, errno);
 	return r;
 }
 
@@ -130,6 +133,32 @@ DIR *__real_opendir(const char *path);
  * the console's file system is case-sensitive: each part of the path that
  * doesn't exist as written gets the case the folder really has. Only the
  * case changes, so this works in place. */
+static int revc_fixcase_logged;
+
+/* Tries the part as all lower case, all upper case and Capitalised. */
+static int revc_try_variants(char *abs, char *part)
+{
+	struct stat st;
+	size_t n = strlen(part);
+	char orig[256];
+	if(n >= sizeof(orig))
+		return 0;
+	memcpy(orig, part, n + 1);
+	for(int v = 0; v < 3; v++){
+		for(size_t i = 0; i < n; i++){
+			char c = orig[i];
+			int upper = v == 1 || (v == 2 && i == 0);
+			if(upper && c >= 'a' && c <= 'z') c -= 32;
+			if(!upper && c >= 'A' && c <= 'Z') c += 32;
+			part[i] = c;
+		}
+		if(__real_stat(abs, &st) == 0)
+			return 1;
+	}
+	memcpy(part, orig, n + 1);
+	return 0;
+}
+
 static void revc_fixcase(char *abs)
 {
 	struct stat st;
@@ -139,18 +168,22 @@ static void revc_fixcase(char *abs)
 	while(*part){
 		char *end = strchr(part, '/');
 		if(end) *end = '\0';
-		if(__real_stat(abs, &st) != 0){
+		if(__real_stat(abs, &st) != 0 && !revc_try_variants(abs, part)){
 			/* list the folder holding this part */
 			char *slash = part - 1;
 			*slash = '\0';
 			DIR *d = __real_opendir(abs[0] ? abs : "/");
 			*slash = '/';
 			int found = 0, entries = 0;
+			char seen[160] = "";
 			if(d){
 				struct dirent *e;
 				size_t n = strlen(part);
 				while((e = readdir(d)) != NULL){
-					entries++;
+					if(entries++ < 6 && strlen(seen) + strlen(e->d_name) + 3 < sizeof(seen)){
+						strcat(seen, e->d_name);
+						strcat(seen, ", ");
+					}
 					if(strlen(e->d_name) == n && strcasecmp(e->d_name, part) == 0){
 						memcpy(part, e->d_name, n);
 						found = 1;
@@ -161,10 +194,9 @@ static void revc_fixcase(char *abs)
 			}
 			if(!found){
 				if(end) *end = '/';
-				/* a missing last part is normal (new files, probes) */
-				if(end != NULL || d == NULL)
-					fprintf(stderr, "path: no match in %s (%s, %d entries)\n",
-						abs, d ? "folder listed" : "folder not readable", entries);
+				if(revc_fixcase_logged++ < 40)
+					fprintf(stderr, "\npath: no match for %s (%s, %d entries: %s)\n",
+						abs, d ? "folder listed" : "folder not readable", entries, seen);
 				return;
 			}
 		}
@@ -206,7 +238,14 @@ int __wrap_open(const char *path, int flags, ...)
 	REVC_ABS(path, b);
 	return __real_open(path_abs, flags, mode);
 }
-FILE *__wrap_fopen(const char *path, const char *mode) { REVC_ABS(path, b); return __real_fopen(path_abs, mode); }
+FILE *__wrap_fopen(const char *path, const char *mode)
+{
+	REVC_ABS(path, b);
+	FILE *f = __real_fopen(path_abs, mode);
+	if(f == NULL && mode && mode[0] == 'r' && revc_fixcase_logged++ < 40)
+		fprintf(stderr, "\nfopen %s (asked %s, cwd %s) failed: errno %d\n", path_abs, path, revc_cwd, errno);
+	return f;
+}
 FILE *__wrap_freopen(const char *path, const char *mode, FILE *f) { REVC_ABS(path, b); return __real_freopen(path_abs, mode, f); }
 int __wrap_stat(const char *path, struct stat *st) { REVC_ABS(path, b); return __real_stat(path_abs, st); }
 int __wrap_lstat(const char *path, struct stat *st) { REVC_ABS(path, b); return __real_lstat(path_abs, st); }
