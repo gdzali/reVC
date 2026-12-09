@@ -114,22 +114,75 @@ char *__wrap_realpath(const char *path, char *resolved)
 #include <stdarg.h>
 #include <stdio.h>
 #include <dirent.h>
+#include <strings.h>
 
 #define REVC_O_CREAT 0x0200 /* FreeBSD */
+
+int __real_stat(const char *path, struct stat *st);
+DIR *__real_opendir(const char *path);
+
+/* The game asks for files in any case ("AMERICAN.GXT" for american.gxt) and
+ * the console's file system is case-sensitive: each part of the path that
+ * doesn't exist as written gets the case the folder really has. Only the
+ * case changes, so this works in place. */
+static void revc_fixcase(char *abs)
+{
+	struct stat st;
+	if(abs[0] != '/' || __real_stat(abs, &st) == 0)
+		return;
+	char *part = abs + 1;
+	while(*part){
+		char *end = strchr(part, '/');
+		if(end) *end = '\0';
+		if(__real_stat(abs, &st) != 0){
+			/* list the folder holding this part */
+			char *slash = part - 1;
+			*slash = '\0';
+			DIR *d = __real_opendir(abs[0] ? abs : "/");
+			*slash = '/';
+			int found = 0, entries = 0;
+			if(d){
+				struct dirent *e;
+				size_t n = strlen(part);
+				while((e = readdir(d)) != NULL){
+					entries++;
+					if(strlen(e->d_name) == n && strcasecmp(e->d_name, part) == 0){
+						memcpy(part, e->d_name, n);
+						found = 1;
+						break;
+					}
+				}
+				closedir(d);
+			}
+			if(!found){
+				if(end) *end = '/';
+				/* a missing last part is normal (new files, probes) */
+				if(end != NULL || d == NULL)
+					fprintf(stderr, "path: no match in %s (%s, %d entries)\n",
+						abs, d ? "folder listed" : "folder not readable", entries);
+				return;
+			}
+		}
+		if(!end)
+			return;
+		*end = '/';
+		part = end + 1;
+	}
+}
 
 #define REVC_ABS(path, buf) \
 	const char *path##_abs = path; \
 	char buf[REVC_PATH_MAX]; \
-	if(path && path[0] != '/' && path[0] != '\0' && revc_absolute(path, buf, sizeof(buf)) == 0) \
-		path##_abs = buf
+	if(path && path[0] != '\0' && revc_absolute(path, buf, sizeof(buf)) == 0){ \
+		revc_fixcase(buf); \
+		path##_abs = buf; \
+	}
 
 int __real_open(const char *path, int flags, ...);
 FILE *__real_fopen(const char *path, const char *mode);
 FILE *__real_freopen(const char *path, const char *mode, FILE *f);
-int __real_stat(const char *path, struct stat *st);
 int __real_lstat(const char *path, struct stat *st);
 int __real_access(const char *path, int mode);
-DIR *__real_opendir(const char *path);
 int __real_mkdir(const char *path, mode_t mode);
 int __real_rmdir(const char *path);
 int __real_unlink(const char *path);
