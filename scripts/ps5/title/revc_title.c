@@ -20,8 +20,10 @@ int sceKernelUsleep(uint32_t microseconds);
  * is a payload import and is not available to a title). */
 __attribute__((noreturn)) void catchReturnFromMain(int status)
 {
-	printf("[reVC] main returned %d, closing the title\n", status);
+	printf("[reVC] main returned %d; holding 120 s so the log can be fetched, then closing\n", status);
 	fflush(NULL);
+	for(int i = 0; i < 1200; i++)
+		sceKernelUsleep(100000);
 	sceSystemServiceLoadExec("exit", NULL);
 	for(;;)
 		sceKernelUsleep(100000);

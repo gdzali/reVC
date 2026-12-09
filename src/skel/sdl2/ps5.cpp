@@ -259,12 +259,25 @@ OpenLog(const char *logDir)
 // Runs from .preinit_array, before libc++'s and reVC's static constructors:
 // open the log, install the crash handler and start the log server first, so
 // even a crash during start-up can be read over the network.
+// Debug builds of the title: when reVC exits, keep the process (and the log
+// server) alive for two minutes so the reason can still be read.
+static void
+HoldAtExit(void)
+{
+	printf("reVC is exiting; holding 120 s so the log can be fetched (TCP 9030)\n");
+	fflush(stdout);
+	for(int i = 0; i < 120; i++)
+		sleep(1);
+}
+
 static void
 PS5_TitleEarlyInit(void)
 {
 	mkdir(REVC_PS5_WRITE_DIR, 0755);
 	OpenLog(REVC_PS5_WRITE_DIR);
+	setvbuf(stdout, NULL, _IONBF, 0);
 	printf("reVC title starting (log opened before static constructors)\n");
+	atexit(HoldAtExit);
 	pthread_t thread;
 	if(pthread_create(&thread, NULL, LogServer, NULL) == 0)
 		pthread_detach(thread);
