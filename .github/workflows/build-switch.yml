@@ -2,6 +2,7 @@ name: Build reVC.nro (Nintendo Switch)
 
 on:
   push:
+    branches-ignore: [ps5-port] # PS5 work is built by build-ps5.yml
   pull_request:
   workflow_dispatch:
     inputs:

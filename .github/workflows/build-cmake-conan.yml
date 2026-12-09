@@ -2,6 +2,7 @@ name: reVC conan+cmake
 on:
   pull_request:
   push:
+    branches-ignore: [ps5-port] # PS5 work is built by build-ps5.yml
   release:
     types: published
 jobs:
