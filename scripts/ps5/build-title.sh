@@ -73,7 +73,7 @@ crt="$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a"
     printf 'EXTERN(ps5_agc_gate2_run)\n'
     printf 'GROUP (\n'
     for a in "$root/$revc_lib" "$root/$librw_lib" \
-             "$hb/libopenal.a" "$hb/libmpg123.a" "$hb/libSDL2.a" \
+             "$hb/libopenal.a" "$hb/libmpg123.a" "$hb/libSDL2.a" "$hb/libiconv.a" "$hb/libcharset.a" \
              "$gl/lib/libPS5OpenGL.a" \
              "$PS5_PAYLOAD_SDK/target/lib/libunwind.a" \
              "$PS5_PAYLOAD_SDK/target/lib/libc++abi.a" \

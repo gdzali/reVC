@@ -4,6 +4,7 @@
  * so reVC gets the "C" locale only: every *_l call ignores its locale.
  */
 #include <errno.h>
+#include <locale.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -195,4 +196,133 @@ int revc_utimensat(int fd, const char *path, const struct timespec *times, int f
 	(void)fd; (void)path; (void)times; (void)flag;
 	errno = ENOSYS;
 	return -1;
+}
+
+/* Second batch: what libc++'s ctype and codecvt facets call. */
+static unsigned long revc_type_of(int c)
+{
+	return (c >= 0 && c < _CACHED_RUNES) ? revc___runes_for_locale(NULL, NULL)->__runetype[c] : 0;
+}
+
+int revc___mb_cur_max_l(revc_locale_t l) REVC_LIBC(___mb_cur_max_l);
+unsigned long revc___runetype_l(int c, revc_locale_t l) REVC_LIBC(___runetype_l);
+int revc___tolower_l(int c, revc_locale_t l) REVC_LIBC(___tolower_l);
+int revc___toupper_l(int c, revc_locale_t l) REVC_LIBC(___toupper_l);
+wint_t revc_btowc_l(int c, revc_locale_t l) REVC_LIBC(btowc_l);
+int revc_wctob_l(wint_t c, revc_locale_t l) REVC_LIBC(wctob_l);
+int revc_iswctype_l(wint_t c, unsigned long mask, revc_locale_t l) REVC_LIBC(iswctype_l);
+void *revc_localeconv_l(revc_locale_t l) REVC_LIBC(localeconv_l);
+size_t revc_mbrlen_l(const char *s, size_t n, mbstate_t *ps, revc_locale_t l) REVC_LIBC(mbrlen_l);
+size_t revc_mbrtowc_l(wchar_t *pwc, const char *s, size_t n, mbstate_t *ps, revc_locale_t l) REVC_LIBC(mbrtowc_l);
+int revc_mbtowc_l(wchar_t *pwc, const char *s, size_t n, revc_locale_t l) REVC_LIBC(mbtowc_l);
+size_t revc_mbsnrtowcs_l(wchar_t *dst, const char **src, size_t nms, size_t len, mbstate_t *ps, revc_locale_t l) REVC_LIBC(mbsnrtowcs_l);
+size_t revc_wcrtomb_l(char *s, wchar_t wc, mbstate_t *ps, revc_locale_t l) REVC_LIBC(wcrtomb_l);
+size_t revc_wcsnrtombs_l(char *dst, const wchar_t **src, size_t nwc, size_t len, mbstate_t *ps, revc_locale_t l) REVC_LIBC(wcsnrtombs_l);
+unsigned long long revc_strtoull_l(const char *s, char **end, int base, revc_locale_t l) REVC_LIBC(strtoull_l);
+char *revc_nl_langinfo(int item) REVC_LIBC(nl_langinfo);
+int revc_klog_printf(const char *fmt, ...) REVC_LIBC(klog_printf);
+
+int revc___mb_cur_max_l(revc_locale_t l) { (void)l; return 1; }
+unsigned long revc___runetype_l(int c, revc_locale_t l) { (void)l; return revc_type_of(c); }
+int revc___tolower_l(int c, revc_locale_t l) { (void)l; return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
+int revc___toupper_l(int c, revc_locale_t l) { (void)l; return (c >= 'a' && c <= 'z') ? c - 32 : c; }
+wint_t revc_btowc_l(int c, revc_locale_t l) { (void)l; return (c >= 0 && c < 256) ? (wint_t)c : WEOF; }
+int revc_wctob_l(wint_t c, revc_locale_t l) { (void)l; return c < 256 ? (int)c : EOF; }
+int revc_iswctype_l(wint_t c, unsigned long mask, revc_locale_t l) { (void)l; return (revc_type_of((int)c) & mask) != 0; }
+void *revc_localeconv_l(revc_locale_t l) { (void)l; return localeconv(); }
+
+size_t revc_mbrtowc_l(wchar_t *pwc, const char *s, size_t n, mbstate_t *ps, revc_locale_t l)
+{
+	(void)ps; (void)l;
+	if(s == NULL)
+		return 0;
+	if(n == 0)
+		return (size_t)-2;
+	if(pwc)
+		*pwc = (unsigned char)*s;
+	return *s ? 1 : 0;
+}
+
+size_t revc_mbrlen_l(const char *s, size_t n, mbstate_t *ps, revc_locale_t l)
+{
+	return revc_mbrtowc_l(NULL, s, n, ps, l);
+}
+
+int revc_mbtowc_l(wchar_t *pwc, const char *s, size_t n, revc_locale_t l)
+{
+	if(s == NULL)
+		return 0;
+	if(n == 0)
+		return -1;
+	return (int)revc_mbrtowc_l(pwc, s, n, NULL, l);
+}
+
+size_t revc_mbsnrtowcs_l(wchar_t *dst, const char **src, size_t nms, size_t len, mbstate_t *ps, revc_locale_t l)
+{
+	(void)ps; (void)l;
+	const unsigned char *s = (const unsigned char *)*src;
+	size_t i = 0;
+	for(; i < nms && (!dst || i < len); i++){
+		if(dst)
+			dst[i] = s[i];
+		if(s[i] == '\0'){
+			if(dst)
+				*src = NULL;
+			return i;
+		}
+	}
+	if(dst)
+		*src = (const char *)(s + i);
+	return i;
+}
+
+size_t revc_wcrtomb_l(char *s, wchar_t wc, mbstate_t *ps, revc_locale_t l)
+{
+	(void)ps; (void)l;
+	if(s == NULL)
+		return 1;
+	if((unsigned long)wc > 255){
+		errno = EILSEQ;
+		return (size_t)-1;
+	}
+	*s = (char)wc;
+	return 1;
+}
+
+size_t revc_wcsnrtombs_l(char *dst, const wchar_t **src, size_t nwc, size_t len, mbstate_t *ps, revc_locale_t l)
+{
+	(void)ps; (void)l;
+	const wchar_t *s = *src;
+	size_t i = 0;
+	for(; i < nwc && (!dst || i < len); i++){
+		if((unsigned long)s[i] > 255){
+			errno = EILSEQ;
+			if(dst)
+				*src = s + i;
+			return (size_t)-1;
+		}
+		if(dst)
+			dst[i] = (char)s[i];
+		if(s[i] == L'\0'){
+			if(dst)
+				*src = NULL;
+			return i;
+		}
+	}
+	if(dst)
+		*src = s + i;
+	return i;
+}
+
+unsigned long long revc_strtoull_l(const char *s, char **end, int base, revc_locale_t l) { (void)l; return strtoull(s, end, base); }
+char *revc_nl_langinfo(int item) { (void)item; return (char *)""; }
+
+/* The payload SDK's kernel-log printf: a title only has its own log file. */
+int revc_klog_printf(const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	int r = vfprintf(stderr, fmt, ap);
+	va_end(ap);
+	return r;
 }
