@@ -89,6 +89,48 @@ Check(const char *path, const char *what)
 		printf("  MISSING  %s  (%s)\n", path, what);
 }
 
+extern "C" {
+size_t sceKernelGetDirectMemorySize(void);
+int32_t sceKernelAvailableDirectMemorySize(off_t start, off_t end, size_t align, off_t *startOut, size_t *sizeOut);
+int32_t sceKernelAllocateDirectMemory(off_t start, off_t end, size_t len, size_t align, int type, off_t *physOut);
+int32_t sceKernelMapDirectMemory(void **addr, size_t len, int prot, int flags, off_t phys, size_t align);
+int32_t sceKernelReleaseDirectMemory(off_t start, size_t len);
+int32_t sceKernelMunmap(void *addr, size_t len);
+}
+
+// Mesa's RADV on the PS5 needs GPU-visible direct memory (type 12), and its
+// first buffer (the 16 MiB command ring) has to land where the kernel puts an
+// unhinted mapping, inside the 4 GiB window at 0x200000000. Log what this
+// process gets, so a vkCreateDevice VK_ERROR_OUT_OF_DEVICE_MEMORY can be told
+// apart: no pool, no free memory, or a mapping outside the window.
+static void
+ProbeGpuMemory(void)
+{
+	size_t pool = sceKernelGetDirectMemorySize();
+	off_t freeStart = -1;
+	size_t freeSize = 0;
+	int32_t r = sceKernelAvailableDirectMemorySize(0, pool, 0x4000, &freeStart, &freeSize);
+	printf("GPU memory: direct pool %zu MiB, largest free %zu MiB at 0x%llx (ret 0x%08x)\n",
+	       pool >> 20, freeSize >> 20, (long long)freeStart, (unsigned)r);
+
+	const size_t ring = 16 << 20, align = 2 << 20;
+	off_t phys = -1;
+	r = sceKernelAllocateDirectMemory(0, pool, ring, align, 12, &phys);
+	if(r != 0) {
+		printf("GPU memory: allocating 16 MiB of type 12 failed: 0x%08x\n", (unsigned)r);
+		return;
+	}
+	void *va = NULL;
+	r = sceKernelMapDirectMemory(&va, ring, 0x33, 0, phys, align);
+	uintptr_t a = (uintptr_t)va;
+	bool inWindow = a >= 0x200000000ull && a + ring <= 0x300000000ull;
+	printf("GPU memory: 16 MiB mapped at %p (ret 0x%08x), %s the RADV window 0x200000000-0x2ffffffff\n",
+	       va, (unsigned)r, r == 0 && inWindow ? "inside" : "OUTSIDE");
+	if(r == 0)
+		sceKernelMunmap(va, ring);
+	sceKernelReleaseDirectMemory(phys, ring);
+}
+
 // Called from main() once the working directory is the data folder.
 void
 PS5_InitDiagnostics(const char *dataDir)
@@ -138,6 +180,7 @@ PS5_InitDiagnostics(const char *dataDir)
 	Check("audio", "game audio, optional for a first test");
 	if(Exists("TEXT/turkish.gxt"))
 		printf("  ok       TEXT/turkish.gxt (Turkish available)\n");
+	ProbeGpuMemory();
 	printf("----\n");
 }
 
