@@ -41,8 +41,7 @@ int main(int argc, char **argv)
 
 #ifdef KILL_ONLY
 	/* kill-revc.elf: only stop it (eboot.bin can't be replaced while it runs) */
-	printf("launch-revc: %s stopped
-", title);
+	printf("launch-revc: %s stopped\n", title);
 	return 0;
 #endif
 	LncAppParam param;
