@@ -52,7 +52,8 @@ revc_locale_t revc_newlocale(int mask, const char *name, revc_locale_t base)
 
 void revc_freelocale(revc_locale_t loc) { (void)loc; }
 
-static _RuneLocale revc_runes;
+/* also the title's _DefaultRuneLocale, which its libc doesn't export */
+_RuneLocale revc_runes __asm__("_DefaultRuneLocale");
 static int revc_runes_ready;
 
 static unsigned long revc_ctype(int c)
@@ -339,4 +340,9 @@ char *revc_strsignal(int sig)
 	static char buf[32];
 	snprintf(buf, sizeof(buf), "signal %d", sig);
 	return buf;
+}
+
+__attribute__((constructor(101))) static void revc_runes_init(void)
+{
+	revc___runes_for_locale(NULL, NULL);
 }
