@@ -138,7 +138,10 @@ char *__wrap_realpath(const char *path, char *resolved)
 
 #define REVC_O_CREAT 0x0200 /* FreeBSD */
 
-DIR *__real_opendir(const char *path);
+static DIR *revc_opendir_abs(const char *abs);
+struct dirent *__wrap_readdir(DIR *dir);
+int __wrap_closedir(DIR *dir);
+int __real_open(const char *path, int flags, ...);
 
 /* The game asks for files in any case ("AMERICAN.GXT" for american.gxt) and
  * the console's file system is case-sensitive: each part of the path that
@@ -155,10 +158,13 @@ static int revc_try_variants(char *abs, char *part)
 	if(n >= sizeof(orig))
 		return 0;
 	memcpy(orig, part, n + 1);
-	for(int v = 0; v < 3; v++){
+	const char *dot = strrchr(orig, '.');
+	size_t ext = dot ? (size_t)(dot - orig) : n;
+	for(int v = 0; v < 5; v++){
 		for(size_t i = 0; i < n; i++){
 			char c = orig[i];
-			int upper = v == 1 || (v == 2 && i == 0);
+			/* lower, UPPER, Capitalised, NAME.ext, name.EXT */
+			int upper = v == 1 || (v == 2 && i == 0) || (v == 3 && i < ext) || (v == 4 && i >= ext);
 			if(upper && c >= 'a' && c <= 'z') c -= 32;
 			if(!upper && c >= 'A' && c <= 'Z') c += 32;
 			part[i] = c;
@@ -183,14 +189,14 @@ static void revc_fixcase(char *abs)
 			/* list the folder holding this part */
 			char *slash = part - 1;
 			*slash = '\0';
-			DIR *d = __real_opendir(abs[0] ? abs : "/");
+			DIR *d = revc_opendir_abs(abs[0] ? abs : "/");
 			*slash = '/';
 			int found = 0, entries = 0;
 			char seen[160] = "";
 			if(d){
 				struct dirent *e;
 				size_t n = strlen(part);
-				while((e = readdir(d)) != NULL){
+				while((e = __wrap_readdir(d)) != NULL){
 					if(entries++ < 6 && strlen(seen) + strlen(e->d_name) + 3 < sizeof(seen)){
 						strcat(seen, e->d_name);
 						strcat(seen, ", ");
@@ -201,7 +207,7 @@ static void revc_fixcase(char *abs)
 						break;
 					}
 				}
-				closedir(d);
+				__wrap_closedir(d);
 			}
 			if(!found){
 				if(end) *end = '/';
@@ -265,7 +271,6 @@ FILE *__wrap_freopen(const char *path, const char *mode, FILE *f) { REVC_ABS(pat
 int __wrap_stat(const char *path, struct stat *st) { REVC_ABS(path, b); return __real_stat(path_abs, st); }
 int __wrap_lstat(const char *path, struct stat *st) { REVC_ABS(path, b); return __real_lstat(path_abs, st); }
 int __wrap_access(const char *path, int mode) { REVC_ABS(path, b); return __real_access(path_abs, mode); }
-DIR *__wrap_opendir(const char *path) { REVC_ABS(path, b); return __real_opendir(path_abs); }
 int __wrap_mkdir(const char *path, mode_t mode) { REVC_ABS(path, b); return __real_mkdir(path_abs, mode); }
 int __wrap_rmdir(const char *path) { REVC_ABS(path, b); return __real_rmdir(path_abs); }
 int __wrap_unlink(const char *path) { REVC_ABS(path, b); return __real_unlink(path_abs); }
@@ -277,26 +282,86 @@ int __wrap_rename(const char *from, const char *to)
 	return __real_rename(from_abs, to_abs);
 }
 
-/* opendir fails on the title's folders, and code written for Linux
- * (librw's correctPathCase, casepath) calls readdir/closedir on the NULL it
- * gets back. Treat that as an empty folder instead of crashing. */
-struct dirent *__real_readdir(DIR *d);
-int __real_closedir(DIR *d);
+/* libc's opendir fails on every folder in a title (seen on /app0 and
+ * /download0), so folders are read with open + getdents directly. The DIR
+ * handed out is our own structure: opendir, readdir and closedir are all
+ * wrapped, so nothing else looks inside it. */
+#include <fcntl.h>
 
-struct dirent *__wrap_readdir(DIR *d)
+#include <unistd.h>
+extern int revc_getdents(int fd, char *buf, int nbytes) __asm__("getdents");
+
+#define REVC_DIR_MAGIC 0x52455644 /* "REVD" */
+
+struct revc_dir {
+	int magic;
+	int fd;
+	int pos, len;
+	struct dirent ent;
+	char buf[16384];
+};
+
+static DIR *revc_opendir_abs(const char *abs)
 {
+	int fd = __real_open(abs, O_RDONLY | O_DIRECTORY, 0);
+	if(fd < 0)
+		return NULL;
+	struct revc_dir *d = calloc(1, sizeof(*d));
 	if(d == NULL){
+		close(fd);
+		errno = ENOMEM;
+		return NULL;
+	}
+	d->magic = REVC_DIR_MAGIC;
+	d->fd = fd;
+	return (DIR *)d;
+}
+
+DIR *__wrap_opendir(const char *path)
+{
+	REVC_ABS(path, b);
+	DIR *d = revc_opendir_abs(path_abs);
+	if(d == NULL && revc_fixcase_logged++ < 40)
+		fprintf(stdout, "\nopendir %s failed: errno %d\n", path_abs, errno);
+	return d;
+}
+
+struct dirent *__wrap_readdir(DIR *dir)
+{
+	struct revc_dir *d = (struct revc_dir *)dir;
+	if(d == NULL || d->magic != REVC_DIR_MAGIC){
 		errno = EBADF;
 		return NULL;
 	}
-	return __real_readdir(d);
+	for(;;){
+		if(d->pos >= d->len){
+			d->len = revc_getdents(d->fd, d->buf, sizeof(d->buf));
+			d->pos = 0;
+			if(d->len <= 0)
+				return NULL;
+		}
+		struct dirent *e = (struct dirent *)(d->buf + d->pos);
+		if(e->d_reclen == 0){
+			d->len = 0;
+			return NULL;
+		}
+		d->pos += e->d_reclen;
+		if(e->d_fileno == 0)
+			continue;
+		memcpy(&d->ent, e, e->d_reclen < sizeof(d->ent) ? e->d_reclen : sizeof(d->ent));
+		return &d->ent;
+	}
 }
 
-int __wrap_closedir(DIR *d)
+int __wrap_closedir(DIR *dir)
 {
-	if(d == NULL){
+	struct revc_dir *d = (struct revc_dir *)dir;
+	if(d == NULL || d->magic != REVC_DIR_MAGIC){
 		errno = EBADF;
 		return -1;
 	}
-	return __real_closedir(d);
+	close(d->fd);
+	d->magic = 0;
+	free(d);
+	return 0;
 }
