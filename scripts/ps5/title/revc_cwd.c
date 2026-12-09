@@ -244,9 +244,7 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 	FILE *f = __real_fopen(path_abs, mode);
 	static int opens;
 	if(opens++ < 12)
-		fprintf(stdout, "
-fopen %s (%s) -> %p
-", path_abs, mode, (void *)f);
+		fprintf(stdout, "\nfopen %s (%s) -> %p\n", path_abs, mode, (void *)f);
 	if(f == NULL && mode && mode[0] == 'r' && revc_fixcase_logged++ < 40)
 		fprintf(stdout, "\nfopen %s (asked %s, cwd %s) failed: errno %d\n", path_abs, path, revc_cwd, errno);
 	return f;
