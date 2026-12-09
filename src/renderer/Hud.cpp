@@ -1726,6 +1726,20 @@ void CHud::Initialise()
 		printf("hud sprite %d: %s / %s ...", i, WeaponFilenames[i].name ? WeaponFilenames[i].name : "-",
 			WeaponFilenames[i].mask ? WeaponFilenames[i].mask : "-");
 #endif
+#if defined(REVC_PS5_TITLE) && defined(LIBRW)
+		if (WeaponFilenames[i].name) {
+			rw::Texture *found = rw::Texture::findCB(WeaponFilenames[i].name);
+			printf(" find=%p", (void *)found);
+			if (found == nil) {
+				rw::Image *img = rw::Image::read(WeaponFilenames[i].name);
+				printf(" image=%p", (void *)img);
+				if (img) img->destroy();
+				rw::Raster *r = rw::Raster::create(0, 0, 0, rw::Raster::DONTALLOCATE);
+				printf(" dummyraster=%p", (void *)r);
+				if (r) r->destroy();
+			}
+		}
+#endif
 		Sprites[i].SetTexture(WeaponFilenames[i].name, WeaponFilenames[i].mask);
 #ifdef REVC_PS5_TITLE
 		printf(" %s\n", Sprites[i].m_pTexture ? "ok" : "missing");
