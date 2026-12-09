@@ -269,6 +269,11 @@ LogServer(void *)
 // The log goes to logDir: the data folder for a payload, /download0 for an
 // installed title (whose data folder /app0 is read-only).
 static bool ps5LogOpen;
+#ifdef REVC_PS5_TITLE
+#define PS5_STAGE_IF_TITLE(s) PS5_Stage(s)
+#else
+#define PS5_STAGE_IF_TITLE(s)
+#endif
 
 static void
 OpenLog(const char *logDir)
@@ -301,8 +306,12 @@ OpenLog(const char *logDir)
 	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
 	sigemptyset(&sa.sa_mask);
 	int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+#ifndef REVC_PS5_TITLE
 	for(int s : sigs)
 		sigaction(s, &sa, NULL);
+#else
+	(void)sigs;
+#endif
 	ps5LogOpen = true;
 }
 
@@ -355,7 +364,15 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 	time_t now = time(NULL);
 	char cwd[512];
 	printf("reVC PS5 build " __DATE__ " " __TIME__ ", started %s", ctime(&now));
+#ifdef REVC_PS5_TITLE
+	PS5_Stage("diagnostics: getcwd");
+	const char *cwdp = getcwd(cwd, sizeof(cwd)) ? cwd : "?";
+	PS5_Stage("diagnostics: getcwd done");
+	printf("data dir %s, cwd %s\n", dataDir, cwdp);
+	PS5_Stage("diagnostics: header printed");
+#else
 	printf("data dir %s, cwd %s, main at %p\n", dataDir, getcwd(cwd, sizeof(cwd)) ? cwd : "?", (void *)&main);
+#endif
 
 #ifdef REVC_PS5_TITLE
 	printf("Running as an installed title: graphics from the ps5-opengl SDK, saves in %s\n", logDir);
@@ -368,6 +385,7 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 	Check("/user/homebrew/lib/libvulkan.so.1", "RADV, deploy.sh libs");
 #endif
 
+	PS5_STAGE_IF_TITLE("diagnostics: checking game files");
 	printf("Game files:\n");
 	Check("data/default.dat", "copy your GTA VC folder here");
 	Check("data/gta_vc.dat", "copy your GTA VC folder here");
@@ -380,6 +398,7 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 #ifndef REVC_PS5_TITLE
 	ProbeGpuMemory();
 #endif
+	PS5_STAGE_IF_TITLE("diagnostics done");
 	printf("----\n");
 }
 
