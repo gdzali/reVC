@@ -17,7 +17,7 @@ jobs:
           sudo apt-get install -y llvm-18 clang-18 lld-18 cmake ninja-build pkg-config
       - name: Fetch ps5-payload-sdk (pacbrew bundle v0.41.1)
         run: |
-          curl -sSLO https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/v0.41.1/ps5-payload-dev.tar.gz
+          curl -sSLO --retry 5 --retry-all-errors https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/v0.41.1/ps5-payload-dev.tar.gz
           mkdir x && tar xzf ps5-payload-dev.tar.gz -C x
           mv x/opt/ps5-payload-sdk "$HOME/ps5-payload-sdk"
       - name: Build
@@ -49,7 +49,7 @@ jobs:
           sudo apt-get install -y llvm-18 clang-18 lld-18 cmake ninja-build pkg-config wget unzip make python3
       - name: Fetch ps5-payload-sdk (pacbrew bundle v0.41.1)
         run: |
-          curl -sSLO https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/v0.41.1/ps5-payload-dev.tar.gz
+          curl -sSLO --retry 5 --retry-all-errors https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/v0.41.1/ps5-payload-dev.tar.gz
           mkdir x && tar xzf ps5-payload-dev.tar.gz -C x
           mv x/opt/ps5-payload-sdk "$HOME/ps5-payload-sdk"
           rm -rf x ps5-payload-dev.tar.gz
@@ -57,7 +57,10 @@ jobs:
         run: |
           git clone -q https://github.com/BlackBearRevived/ps5-native-app-boilerplate.git "$HOME/native-app"
           git -C "$HOME/native-app" checkout -q be829be897f7d7176d863bca5f41ee6c8819e67c
-          cd "$HOME/native-app" && bash tools/setup-native-dependencies.sh
+          cd "$HOME/native-app"
+          # its downloads (zlib, SDK) sometimes fail: retry
+          for i in 1 2 3 4; do bash tools/setup-native-dependencies.sh && break; sleep $((i * 20)); done
+          test -x .deps/native/ps5-payload-sdk/bin/prospero-lld
       - name: Fetch the ps5-opengl SDK v1.0.4
         env:
           GH_TOKEN: ${{ github.token }}
