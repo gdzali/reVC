@@ -302,6 +302,8 @@ char* casepath(char const* path, bool checkPathFirst)
 
     bool cantProceed = false; // just convert slashes in what's left in string, don't correct case of letters(because we can't)
     bool mayBeTrailingSlash = false;
+    if (!d)
+        cantProceed = true; // opendir failed: readdir(NULL) would crash
 
     while (c = strsep(&p, "/\\"))
     {

@@ -107,3 +107,60 @@ char *__wrap_realpath(const char *path, char *resolved)
 	strcpy(resolved, abs);
 	return resolved;
 }
+
+/* Relative paths don't resolve reliably in the title either (a stat of
+ * "data/default.dat" failed after chdir("/app0")), so every path call reVC
+ * makes is turned into an absolute one first. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <dirent.h>
+
+#define REVC_O_CREAT 0x0200 /* FreeBSD */
+
+#define REVC_ABS(path, buf) \
+	const char *path##_abs = path; \
+	char buf[REVC_PATH_MAX]; \
+	if(path && path[0] != '/' && path[0] != '\0' && revc_absolute(path, buf, sizeof(buf)) == 0) \
+		path##_abs = buf
+
+int __real_open(const char *path, int flags, ...);
+FILE *__real_fopen(const char *path, const char *mode);
+FILE *__real_freopen(const char *path, const char *mode, FILE *f);
+int __real_stat(const char *path, struct stat *st);
+int __real_lstat(const char *path, struct stat *st);
+int __real_access(const char *path, int mode);
+DIR *__real_opendir(const char *path);
+int __real_mkdir(const char *path, mode_t mode);
+int __real_rmdir(const char *path);
+int __real_unlink(const char *path);
+int __real_remove(const char *path);
+int __real_rename(const char *from, const char *to);
+
+int __wrap_open(const char *path, int flags, ...)
+{
+	int mode = 0;
+	if(flags & REVC_O_CREAT){
+		va_list ap;
+		va_start(ap, flags);
+		mode = va_arg(ap, int);
+		va_end(ap);
+	}
+	REVC_ABS(path, b);
+	return __real_open(path_abs, flags, mode);
+}
+FILE *__wrap_fopen(const char *path, const char *mode) { REVC_ABS(path, b); return __real_fopen(path_abs, mode); }
+FILE *__wrap_freopen(const char *path, const char *mode, FILE *f) { REVC_ABS(path, b); return __real_freopen(path_abs, mode, f); }
+int __wrap_stat(const char *path, struct stat *st) { REVC_ABS(path, b); return __real_stat(path_abs, st); }
+int __wrap_lstat(const char *path, struct stat *st) { REVC_ABS(path, b); return __real_lstat(path_abs, st); }
+int __wrap_access(const char *path, int mode) { REVC_ABS(path, b); return __real_access(path_abs, mode); }
+DIR *__wrap_opendir(const char *path) { REVC_ABS(path, b); return __real_opendir(path_abs); }
+int __wrap_mkdir(const char *path, mode_t mode) { REVC_ABS(path, b); return __real_mkdir(path_abs, mode); }
+int __wrap_rmdir(const char *path) { REVC_ABS(path, b); return __real_rmdir(path_abs); }
+int __wrap_unlink(const char *path) { REVC_ABS(path, b); return __real_unlink(path_abs); }
+int __wrap_remove(const char *path) { REVC_ABS(path, b); return __real_remove(path_abs); }
+int __wrap_rename(const char *from, const char *to)
+{
+	REVC_ABS(from, b1);
+	REVC_ABS(to, b2);
+	return __real_rename(from_abs, to_abs);
+}
