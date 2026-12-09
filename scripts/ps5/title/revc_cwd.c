@@ -218,13 +218,17 @@ static void revc_fixcase(char *abs)
 	}
 }
 
+/* the last path a file call used, for the log's heartbeat */
+char revc_last_path[256];
+
 #define REVC_ABS(path, buf) \
 	const char *path##_abs = path; \
 	char buf[REVC_PATH_MAX]; \
 	if(path && path[0] != '\0' && revc_absolute(path, buf, sizeof(buf)) == 0){ \
 		revc_fixcase(buf); \
 		path##_abs = buf; \
-	}
+	} \
+	if(path##_abs) strncpy(revc_last_path, path##_abs, sizeof(revc_last_path) - 1)
 
 int __real_open(const char *path, int flags, ...);
 FILE *__real_fopen(const char *path, const char *mode);

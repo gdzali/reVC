@@ -359,12 +359,16 @@ StackDumpHandler(int sig)
 	}
 }
 
+extern "C" char revc_last_path[256];
+
 static void *
 Watchdog(void *)
 {
-	int last = -1, still = 0, dumps = 0;
+	int last = -1, still = 0, dumps = 0, seconds = 0;
 	for(;;) {
 		sleep(1);
+		if(++seconds % 5 == 0)
+			RawLogf("\n[alive] %d s, stage %d, last file %s\n", seconds, ps5StageCount, revc_last_path);
 		int n = ps5StageCount;
 		if(n != last) {
 			last = n;
