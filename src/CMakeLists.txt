@@ -84,6 +84,20 @@ else()
     target_compile_definitions(${EXECUTABLE} PRIVATE USE_OUR_VERSIONING)
 endif()
 
+if(PS5)
+    set(${PROJECT}_PS5_DATA_DIR "/data/reVC" CACHE STRING "Directory on the PS5 holding the GTA VC game files")
+    target_compile_definitions(${EXECUTABLE} PRIVATE
+        REVC_PS5_DATA_DIR="${${PROJECT}_PS5_DATA_DIR}"
+    )
+    # Shared libs (libGL, libgallium, ...) are found at runtime in
+    # /user/homebrew/lib by the SDK's loader; a host RUNPATH is useless there.
+    set_target_properties(${EXECUTABLE} PROPERTIES
+        SKIP_BUILD_RPATH TRUE
+        OUTPUT_NAME "${EXECUTABLE}"
+        SUFFIX ".elf"
+    )
+endif()
+
 if(${PROJECT}_AUDIO STREQUAL "OAL")
     if(NOT TARGET OpenAL::OpenAL)
         if(APPLE)

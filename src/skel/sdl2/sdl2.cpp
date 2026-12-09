@@ -2,7 +2,9 @@
 
 long _dwOperatingSystemVersion;
 
+#ifndef __PROSPERO__
 #include <sys/sysinfo.h>
+#endif
 #include <errno.h>
 #include <locale.h>
 #include <signal.h>
@@ -333,7 +335,11 @@ psInitialize(void)
     FrontEndMenuManager.LoadSettings();
 #endif
 
-#ifndef __APPLE__
+#if defined(__PROSPERO__)
+    // PS5: no sysinfo(); the game only uses this as a hint for streaming.
+    _dwMemAvailPhys = 2ull * 1024 * 1024 * 1024;
+    debug("Available physical memory (assumed) %llu\n", (unsigned long long)_dwMemAvailPhys);
+#elif !defined(__APPLE__)
     struct sysinfo systemInfo;
     sysinfo(&systemInfo);
     _dwMemAvailPhys = systemInfo.freeram;
@@ -1391,6 +1397,14 @@ main(int argc, char *argv[])
     sa.sa_handler = dummyHandler;
     sa.sa_flags = 0;
     sigaction(SIGUSR1, &sa, NULL);
+#endif
+
+#ifdef __PROSPERO__
+    // PS5 payloads start with an arbitrary working directory. Game data
+    // (your own GTA VC PC files) lives in REVC_PS5_DATA_DIR unless --dir is given.
+    if(getenv("STORAGE_ROOT") == NULL)
+        setenv("STORAGE_ROOT", REVC_PS5_DATA_DIR, 1);
+    chdir(REVC_PS5_DATA_DIR);
 #endif
 
     for(i = 1; i < argc; i++)

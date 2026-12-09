@@ -151,6 +151,15 @@ if(NINTENDO_SWITCH)
     include(NXFunctions)
 endif()
 
+# PS5 (jailbroken, ps5-payload-sdk + pacbrew libs). PS5 is set by the SDK's
+# toolchain/prospero.cmake. SDL2 is static-only there and OpenAL links against
+# SDL2::SDL2-static, so import SDL2 once, globally, before any subdirectory.
+if(PS5)
+    find_package(SDL2 CONFIG REQUIRED GLOBAL)
+    set(LIBRW_PLATFORM "GL3" CACHE STRING "librw platform" FORCE)
+    set(LIBRW_GL3_GFXLIB "SDL2" CACHE STRING "gfxlib for gl3" FORCE)
+endif()
+
 if(NOT COMMAND reVC_platform_target)
     function(reVC_platform_target)
     endfunction()
