@@ -1702,6 +1702,13 @@ void CHud::ReloadTXD()
 }
 #endif
 
+#ifdef REVC_PS5_TITLE
+void PS5_Stage(const char *what);
+#define PS5_TITLE_STAGE(s) PS5_Stage(s)
+#else
+#define PS5_TITLE_STAGE(s)
+#endif
+
 void CHud::Initialise()
 {
 	m_Wants_To_Draw_Hud = true;
@@ -1709,6 +1716,7 @@ void CHud::Initialise()
 
 	int HudTXD = CTxdStore::AddTxdSlot("hud");
 	CTxdStore::LoadTxd(HudTXD, "MODELS/HUD.TXD");
+	PS5_TITLE_STAGE("CHud::Initialise: hud.txd loaded");
 	CTxdStore::AddRef(HudTXD);
 	CTxdStore::PopCurrentTxd();
 	CTxdStore::SetCurrentTxd(HudTXD);
@@ -1716,6 +1724,7 @@ void CHud::Initialise()
 	for (int i = 0; i < NUM_HUD_SPRITES; i++) {
 		Sprites[i].SetTexture(WeaponFilenames[i].name, WeaponFilenames[i].mask);
 	}
+	PS5_TITLE_STAGE("CHud::Initialise: hud sprites set");
 
 	m_pLastZoneName = nil;
 	GetRidOfAllHudMessages();
@@ -1725,6 +1734,7 @@ void CHud::Initialise()
 		gpSniperSightTex = RwTextureRead("sitesniper", nil); // unused
 	if (gpRocketSightTex == nil)
 		gpRocketSightTex = RwTextureRead("siterocket", nil);
+	PS5_TITLE_STAGE("CHud::Initialise: rocket sight read");
 	if (gpLaserSightTex == nil)
 		gpLaserSightTex = RwTextureRead("sitelaser", nil); // unused
 	if (gpLaserDotTex == nil)
