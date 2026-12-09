@@ -129,6 +129,23 @@ ProbeGpuMemory(void)
 	if(r == 0)
 		sceKernelMunmap(va, ring);
 	sceKernelReleaseDirectMemory(phys, ring);
+
+	// How much type-12 memory can this process actually get? (64 MiB steps, up to 4 GiB)
+	static off_t chunks[64];
+	int n = 0;
+	for(; n < 64; n++)
+		if(sceKernelAllocateDirectMemory(0, pool, 64 << 20, 2 << 20, 12, &chunks[n]) != 0)
+			break;
+	printf("GPU memory: allocated %d MiB in 64 MiB chunks before failing (first at 0x%llx)\n",
+	       n * 64, n ? (long long)chunks[0] : -1LL);
+	for(int i = 0; i < n; i++)
+		sceKernelReleaseDirectMemory(chunks[i], 64 << 20);
+
+	// The same with an explicit search range, in case end=0 means something else
+	off_t s2 = -1;
+	size_t z2 = 0;
+	r = sceKernelAvailableDirectMemorySize(0, 0x400000000ll, 0x4000, &s2, &z2);
+	printf("GPU memory: available in [0, 16 GiB): %zu MiB at 0x%llx (ret 0x%08x)\n", z2 >> 20, (long long)s2, (unsigned)r);
 }
 
 // Called from main() once the working directory is the data folder.
