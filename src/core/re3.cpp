@@ -115,6 +115,16 @@ void LangRusSelect(int8 action)
 	}
 }
 
+void LangTurSelect(int8 action)
+{
+	if (action == FEOPTION_ACTION_SELECT) {
+		FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_TURKISH;
+		FrontEndMenuManager.m_bFrontEnd_ReloadObrTxtGxt = true;
+		FrontEndMenuManager.InitialiseChangedLanguageSettings();
+		FrontEndMenuManager.SaveSettings();
+	}
+}
+
 void LangJapSelect(int8 action)
 {
 	if (action == FEOPTION_ACTION_SELECT) {
@@ -174,6 +184,14 @@ CustomFrontendOptionsPopulate(void)
 	if (fd = CFileMgr::OpenFile("text/russian.gxt")) {
 		if (fd2 = CFileMgr::OpenFile("models/fonts_r.txd")) {
 			FrontendOptionAddDynamic("FEL_RUS", 0, 0, MENUALIGN_CENTER, nil, nil, LangRusSelect, nil, nil);
+			CFileMgr::CloseFile(fd2);
+		}
+		CFileMgr::CloseFile(fd);
+	}
+
+	if (fd = CFileMgr::OpenFile("text/turkish.gxt")) {
+		if (fd2 = CFileMgr::OpenFile("models/fonts_t.txd")) {
+			FrontendOptionAddDynamic("FEL_TUR", 0, 0, MENUALIGN_CENTER, nil, nil, LangTurSelect, nil, nil);
 			CFileMgr::CloseFile(fd2);
 		}
 		CFileMgr::CloseFile(fd);

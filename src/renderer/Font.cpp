@@ -324,6 +324,9 @@ CFont::Initialise(void)
 	case FONT_LANGSET_JAPANESE:
 		CTxdStore::LoadTxd(slot, "MODELS/FONTS_J.TXD");
 		break;
+	case FONT_LANGSET_TURKISH:
+		CTxdStore::LoadTxd(slot, "MODELS/FONTS_T.TXD");
+		break;
 	}
 #else
 	CTxdStore::LoadTxd(slot, "MODELS/FONTS.TXD");
@@ -436,6 +439,9 @@ CFont::ReloadFonts(uint8 set)
 			break;
 		case FONT_LANGSET_JAPANESE:
 			CTxdStore::LoadTxd(Slot, "MODELS/FONTS_J.TXD");
+			break;
+		case FONT_LANGSET_TURKISH:
+			CTxdStore::LoadTxd(Slot, "MODELS/FONTS_T.TXD");
 			break;
 		}
 		CTxdStore::SetCurrentTxd(Slot);
@@ -1219,9 +1225,9 @@ CFont::GetCharacterWidth(wchar c)
 	}
 
 	else if (RenderState.proportional)
-		return Size[LanguageSet][RenderState.style][c];
+		return Size[SizeSet()][RenderState.style][c];
 	else
-		return Size[LanguageSet][RenderState.style][209];
+		return Size[SizeSet()][RenderState.style][209];
 #else
 
 	if (RenderState.proportional)
@@ -1266,9 +1272,9 @@ CFont::GetCharacterSize(wchar c)
 		if (Details.bFontHalfTexture)
 			c = FindNewCharacter(c);
 		if (Details.proportional)
-			return Size[LanguageSet][Details.style][c] * Details.scaleX;
+			return Size[SizeSet()][Details.style][c] * Details.scaleX;
 		else
-			return Size[LanguageSet][Details.style][209] * Details.scaleX;
+			return Size[SizeSet()][Details.style][209] * Details.scaleX;
 	}
 #else
 

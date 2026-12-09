@@ -74,6 +74,9 @@ CText::Load(void)
 	case CMenuManager::LANGUAGE_PORTUGUESE:
 		sprintf(filename, "PORTUGUESE.GXT");
 		break;
+	case CMenuManager::LANGUAGE_TURKISH:
+		sprintf(filename, "TURKISH.GXT");
+		break;
 #endif
 	}
 
@@ -280,6 +283,9 @@ CText::LoadMissionText(char *MissionTableName)
 		break;
 	case CMenuManager::LANGUAGE_PORTUGUESE:
 		sprintf(filename, "PORTUGUESE.GXT");
+		break;
+	case CMenuManager::LANGUAGE_TURKISH:
+		sprintf(filename, "TURKISH.GXT");
 		break;
 #endif
 	}

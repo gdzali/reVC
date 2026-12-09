@@ -86,7 +86,10 @@ enum
 	FONT_LANGSET_RUSSIAN,
 	FONT_LANGSET_POLISH,
 	FONT_LANGSET_JAPANESE,
-	LANGSET_MAX
+	LANGSET_MAX,
+	// Turkish uses the EFIGS font metrics; models/fonts_t.txd redraws the few
+	// Latin-1 glyphs that Turkish does not need as G/g breve, S/s cedilla, I dot, dotless i.
+	FONT_LANGSET_TURKISH = LANGSET_MAX
 };
 
 #define FONT_LOCALE(style) (CFont::IsJapanese() ? FONT_JAPANESE : style)
@@ -213,6 +216,7 @@ public:
 	static bool IsAnsiCharacter(wchar* s);
 	static bool IsJapanesePunctuation(wchar* str);
 	static bool IsJapanese() { return LanguageSet == FONT_LANGSET_JAPANESE; }
+	static uint8 SizeSet() { return LanguageSet == FONT_LANGSET_TURKISH ? (uint8)FONT_LANGSET_EFIGS : LanguageSet; }
 	static bool IsJapaneseFont() { return IsJapanese() && (Details.style == FONT_JAPANESE);  }
 #endif
 };

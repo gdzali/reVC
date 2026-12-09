@@ -14577,6 +14577,9 @@ POLONAIS
 [FEL_RUS]
 RUSSE
 
+[FEL_TUR]
+TURC
+
 { new display menus }
 [FET_GFX]
 GRAPHICS SETUP

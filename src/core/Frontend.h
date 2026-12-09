@@ -752,6 +752,7 @@ public:
 		LANGUAGE_RUSSIAN,
 		LANGUAGE_JAPANESE,
 		LANGUAGE_PORTUGUESE,
+		LANGUAGE_TURKISH,
 #endif
 	};
 	bool GetIsMenuActive() {return !!m_bMenuActive;}
