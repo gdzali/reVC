@@ -91,7 +91,8 @@ APP_WRAP_SYMBOLS=malloc calloc realloc free posix_memalign malloc_usable_size ch
 USE_CCACHE=0
 EOF
 
-make -C "$stage" --no-print-directory app
+# its runtime download (libc.prx) sometimes fails its checksum: retry
+for i in 1 2 3 4; do make -C "$stage" --no-print-directory app && break; [ $i = 4 ] && exit 1; sleep $((i * 15)); done
 needed=$(llvm-readelf-18 -d "$stage/build/llvm-pie.elf" | grep NEEDED || true)
 echo "$needed"
 if echo "$needed" | grep -E 'libkernel_sys|libSceKeyboard|libSceImeDialog'; then
