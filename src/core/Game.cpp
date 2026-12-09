@@ -188,6 +188,13 @@ void ReplaceAtomicPipeCallback();
 #endif // PS2_ALPHA_TEST
 #endif // !LIBRW
 
+#ifdef REVC_PS5_TITLE
+void PS5_Stage(const char *what);
+#define PS5_TITLE_STAGE(s) PS5_Stage(s)
+#else
+#define PS5_TITLE_STAGE(s)
+#endif
+
 bool
 CGame::InitialiseRenderWare(void)
 {
@@ -198,6 +205,7 @@ CGame::InitialiseRenderWare(void)
 #endif
 
 	CTxdStore::Initialise();
+	PS5_TITLE_STAGE("InitialiseRenderWare: txd store done");
 	CVisibilityPlugins::Initialise();
 
 #ifdef GTA_PS2
@@ -212,6 +220,7 @@ CGame::InitialiseRenderWare(void)
 
 	/* Create camera */
 	Scene.camera = CameraCreate(SCREEN_WIDTH, SCREEN_HEIGHT, TRUE);
+	PS5_TITLE_STAGE("InitialiseRenderWare: camera done");
 	ASSERT(Scene.camera != nil);
 	if (!Scene.camera)
 	{
@@ -241,6 +250,7 @@ CGame::InitialiseRenderWare(void)
 	/* Add the camera to the world */
 	RpWorldAddCamera(Scene.world, Scene.camera);
 	LightsCreate(Scene.world);
+	PS5_TITLE_STAGE("InitialiseRenderWare: world + lights done");
 
 	CreateDebugFont();
 
@@ -267,15 +277,20 @@ CGame::InitialiseRenderWare(void)
 
 	PUSH_MEMID(MEMID_TEXTURES);
 	CFont::Initialise();
+	PS5_TITLE_STAGE("InitialiseRenderWare: fonts done");
 	CHud::Initialise();
+	PS5_TITLE_STAGE("InitialiseRenderWare: hud done");
 	CPlayerSkin::Initialise();
+	PS5_TITLE_STAGE("InitialiseRenderWare: player skin done");
 	POP_MEMID();
 
 #ifdef EXTENDED_PIPELINES
 	CustomPipes::CustomPipeInit();	// need Scene.world for this
+	PS5_TITLE_STAGE("InitialiseRenderWare: custom pipelines done");
 #endif
 #ifdef SCREEN_DROPLETS
 	ScreenDroplets::InitDraw();
+	PS5_TITLE_STAGE("InitialiseRenderWare: screen droplets done");
 #endif
 
 	return (true);
