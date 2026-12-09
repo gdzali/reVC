@@ -55,10 +55,21 @@ cp scripts/ps5/title/param.json "$stage/sce_sys/param.json"
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp scripts/ps5/title/ps5-pie.ld "$stage/tooling/native/ps5-pie.ld"
 
+# libc++/libunwind name pthread as a dependent library: let lld search the
+# SDK's import stubs. Give the libc heap 256 MiB like the Quake II port
+# (malloc itself is served by app_heap.c).
+grep -Fq '"$sdk_root/bin/prospero-lld" -T' "$stage/tools/build.sh"
+sed -i 's@"\$sdk_root/bin/prospero-lld" -T@"\$sdk_root/bin/prospero-lld" -L"\$sdk_root/target/lib" -T@' "$stage/tools/build.sh"
+heap_default='write_u64(result.data, result.heap_size, std::numeric_limits<std::uint64_t>::max());'
+grep -Fq "$heap_default" "$stage/tooling/native/sce_module_writer.cpp"
+sed -i "s/$heap_default/write_u64(result.data, result.heap_size, 0x10000000ULL);/" \
+    "$stage/tooling/native/sce_module_writer.cpp"
+
 # 3. Everything reVC links against, as one group so the order doesn't matter.
 hb="$PS5_PAYLOAD_SDK/target/user/homebrew/lib"
 crt="$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a"
 {
+    printf 'SEARCH_DIR("%s")\n' "$sdk/target/lib"
     printf 'EXTERN(ps5_agc_gate2_run)\n'
     printf 'GROUP (\n'
     for a in "$root/$revc_lib" "$root/$librw_lib" \
