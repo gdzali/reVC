@@ -39,7 +39,8 @@ Exists(const char *path)
 static void
 RawLog(const char *s)
 {
-	write(STDERR_FILENO, s, strlen(s));
+	// the log file itself: stderr may not have been redirected to it
+	write(fileno(stdout), s, strlen(s));
 #ifndef REVC_PS5_TITLE
 	klog_puts(s);
 #endif
