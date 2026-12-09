@@ -81,6 +81,15 @@ CText::Load(void)
 	}
 
 	file = CFileMgr::OpenFile(filename, "rb");
+#ifdef MORE_LANGUAGES
+	if (file == 0 && FrontEndMenuManager.m_PrefsLanguage != CMenuManager::LANGUAGE_AMERICAN) {
+		// e.g. turkish.gxt was removed after Turkish was picked: fall back instead of reading a null file
+		debug("CText::Load: %s missing, using AMERICAN.GXT\n", filename);
+		FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
+		sprintf(filename, "AMERICAN.GXT");
+		file = CFileMgr::OpenFile(filename, "rb");
+	}
+#endif
 
 	offset = 0;
 	while (!tkey_loaded || !tdat_loaded) {

@@ -1443,6 +1443,9 @@ main(int argc, char *argv[])
         if(strcmp(argv[i], "--dir") == 0 && i + 1 < argc) {
             const char *gamePath = argv[i+1];
             setenv("STORAGE_ROOT", gamePath, 1);
+#ifdef __PROSPERO__
+            chdir(gamePath);
+#endif
         }
     }
 
@@ -2048,7 +2051,8 @@ void CapturePad(RwInt32 padID)
             pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f * ControlsManager.m_rStickSensY);
     }
 
-    _psHandleVibration();
+    if (padID == 0) // rumble and its timer belong to pad 1 only
+        _psHandleVibration();
 }
 
 void joysChangeCB(int jid, int event)

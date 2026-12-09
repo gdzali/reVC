@@ -74,7 +74,7 @@ The DualSense works through the SDL PS5 joystick driver, which supplies its own 
 
 ## Frame rate and aspect ratio
 
-- *Options > Display > Frame Limiter* cycles 30 / 60 / 120 FPS / off. The PS5 build defaults to 60.
+- *Frame Limiter* (Options > Display, or Graphics on builds with the graphics menu) cycles 30 / 60 / 120 FPS / off. The PS5 build defaults to 60.
 - *Widescreen* offers Auto (from the resolution), 4:3, 5:4, 16:10, 16:9 and 21:9.
 - The PS5 SDL video driver outputs 1920x1080 at 60 Hz, so the screen shows at most 60 frames a second.
   The 120 setting runs the game at 120 internally (vsync is skipped for it); true 120 Hz output needs
