@@ -272,3 +272,27 @@ int __wrap_rename(const char *from, const char *to)
 	REVC_ABS(to, b2);
 	return __real_rename(from_abs, to_abs);
 }
+
+/* opendir fails on the title's folders, and code written for Linux
+ * (librw's correctPathCase, casepath) calls readdir/closedir on the NULL it
+ * gets back. Treat that as an empty folder instead of crashing. */
+struct dirent *__real_readdir(DIR *d);
+int __real_closedir(DIR *d);
+
+struct dirent *__wrap_readdir(DIR *d)
+{
+	if(d == NULL){
+		errno = EBADF;
+		return NULL;
+	}
+	return __real_readdir(d);
+}
+
+int __wrap_closedir(DIR *d)
+{
+	if(d == NULL){
+		errno = EBADF;
+		return -1;
+	}
+	return __real_closedir(d);
+}
