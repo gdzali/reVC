@@ -44,3 +44,11 @@ int mkstemps(char *name, int suffix) { (void)name; (void)suffix; errno = ENOSYS;
 void openlog(const char *ident, int option, int facility) { (void)ident; (void)option; (void)facility; }
 FILE *popen(const char *command, const char *mode) { (void)command; (void)mode; errno = ENOSYS; return NULL; }
 int pclose(FILE *stream) { (void)stream; errno = ENOSYS; return -1; }
+
+/* libc++abi registers thread_local destructors here; the title runtime has no
+ * export for it. They are skipped: reVC's threads live as long as the game. */
+int __cxa_thread_atexit_impl(void (*dtor)(void *), void *obj, void *dso)
+{
+	(void)dtor; (void)obj; (void)dso;
+	return 0;
+}
