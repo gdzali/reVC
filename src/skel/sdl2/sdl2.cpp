@@ -595,11 +595,17 @@ psSelectDevice()
            FrontEndMenuManager.m_nPrefsHeight == 0 ||
            FrontEndMenuManager.m_nPrefsDepth == 0){
             // Defaults if nothing specified
+#ifdef REVC_PS5_TITLE
+            // No SDL video in the title: EGL always draws 1920x1080.
+            FrontEndMenuManager.m_nPrefsWidth = 1920;
+            FrontEndMenuManager.m_nPrefsHeight = 1080;
+#else
             SDL_DisplayMode mode;
             // TODO how to get displayIndex for the current display?
             SDL_GetCurrentDisplayMode(0, &mode);
             FrontEndMenuManager.m_nPrefsWidth = mode.w;
             FrontEndMenuManager.m_nPrefsHeight = mode.h;
+#endif
             FrontEndMenuManager.m_nPrefsDepth = 32;
             FrontEndMenuManager.m_nPrefsWindowed = 0;
         }
@@ -627,6 +633,21 @@ psSelectDevice()
             }
         }
 
+#ifdef REVC_PS5_TITLE
+        // A saved resolution the console can't do: use its one real mode.
+        if(bestFsMode < 0)
+            for(GcurSelVM = 0; GcurSelVM < RwEngineGetNumVideoModes(); GcurSelVM++){
+                RwEngineGetVideoModeInfo(&vm, GcurSelVM);
+                if(vm.flags & rwVIDEOMODEEXCLUSIVE){
+                    bestFsMode = GcurSelVM;
+                    FrontEndMenuManager.m_nPrefsWidth = vm.width;
+                    FrontEndMenuManager.m_nPrefsHeight = vm.height;
+                    FrontEndMenuManager.m_nPrefsDepth = vm.depth;
+                }
+            }
+        printf("video modes: %d, picked %d for %dx%dx%d\n", RwEngineGetNumVideoModes(), bestFsMode,
+            FrontEndMenuManager.m_nPrefsWidth, FrontEndMenuManager.m_nPrefsHeight, FrontEndMenuManager.m_nPrefsDepth);
+#endif
         if(bestFsMode < 0){
             printf("WARNING: Cannot find desired video mode, selecting device cancelled\n");
             return FALSE;
