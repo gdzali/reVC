@@ -76,6 +76,13 @@ CrashHandler(int sig, siginfo_t *si, void *ucv)
 	}
 	RawLog("*** send revc.log to the developer; map offsets with: utils/ps5/addr2line.sh <offset>\n");
 
+#ifdef REVC_PS5_TITLE
+	// The log server thread can only hand out this report while the process
+	// lives: hold the crashed thread for two minutes before dying.
+	RawLog("*** holding for 120 s so the log can be fetched (TCP 9030)\n");
+	for(int i = 0; i < 120; i++)
+		sleep(1);
+#endif
 	signal(sig, SIG_DFL);
 	raise(sig);
 }
@@ -158,7 +165,6 @@ ProbeGpuMemory(void)
 // REVC_PS5_LOG_PORT) gets the previous run's log (usually the crash) and then
 // the current one.
 #define REVC_PS5_LOG_PORT 9030
-static volatile int ps5LogFetched;
 
 static void
 SendFile(int fd, const char *path)
@@ -210,7 +216,6 @@ LogServer(void *)
 		SendFile(c, old);
 		SendFile(c, ps5LogPath);
 		close(c);
-		ps5LogFetched = 1;
 	}
 	return NULL;
 }
@@ -219,8 +224,10 @@ LogServer(void *)
 // Called from main() once the working directory is the data folder.
 // The log goes to logDir: the data folder for a payload, /download0 for an
 // installed title (whose data folder /app0 is read-only).
-void
-PS5_InitDiagnostics(const char *dataDir, const char *logDir)
+static bool ps5LogOpen;
+
+static void
+OpenLog(const char *logDir)
 {
 	snprintf(ps5LogPath, sizeof(ps5LogPath), "%s/revc.log", logDir);
 	klog_printf("reVC: logging to %s\n", ps5LogPath);
@@ -245,6 +252,35 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 	int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
 	for(int s : sigs)
 		sigaction(s, &sa, NULL);
+	ps5LogOpen = true;
+}
+
+#ifdef REVC_PS5_TITLE
+// Runs from .preinit_array, before libc++'s and reVC's static constructors:
+// open the log, install the crash handler and start the log server first, so
+// even a crash during start-up can be read over the network.
+static void
+PS5_TitleEarlyInit(void)
+{
+	mkdir(REVC_PS5_WRITE_DIR, 0755);
+	OpenLog(REVC_PS5_WRITE_DIR);
+	printf("reVC title starting (log opened before static constructors)\n");
+	pthread_t thread;
+	if(pthread_create(&thread, NULL, LogServer, NULL) == 0)
+		pthread_detach(thread);
+	else
+		printf("log server: pthread_create failed\n");
+}
+__attribute__((section(".preinit_array"), used))
+static void (*const ps5TitlePreinit)(void) = PS5_TitleEarlyInit;
+#endif
+
+void
+PS5_InitDiagnostics(const char *dataDir, const char *logDir)
+{
+	if(!ps5LogOpen)
+		OpenLog(logDir);
+	printf("main() reached\n");
 
 	time_t now = time(NULL);
 	char cwd[512];
@@ -273,24 +309,6 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 		printf("  ok       TEXT/turkish.gxt (Turkish available)\n");
 #ifndef REVC_PS5_TITLE
 	ProbeGpuMemory();
-#else
-	{
-		pthread_t thread;
-		if(pthread_create(&thread, NULL, LogServer, NULL) == 0){
-			pthread_detach(thread);
-			// The previous run may have crashed, taking its log server with it:
-			// give the PC 30 s to fetch that log before the game starts.
-			char old[520];
-			snprintf(old, sizeof(old), "%s.old", ps5LogPath);
-			struct stat st;
-			if(stat(old, &st) == 0){
-				printf("waiting up to 30 s for the previous log to be fetched\n");
-				fflush(stdout);
-				for(int i = 0; i < 300 && !ps5LogFetched; i++)
-					usleep(100000);
-			}
-		}
-	}
 #endif
 	printf("----\n");
 }
