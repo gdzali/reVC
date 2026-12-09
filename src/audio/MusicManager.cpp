@@ -143,7 +143,7 @@ cMusicManager::ResetMusicAfterReload()
 		aListenTimeArray[i] = afRadioTime[i];
 		int32 trackPos = GetSavedRadioStationPosition(i);
 		if (trackPos != -1) {
-			if (trackPos > m_aTracks[i].m_nLength) {
+			if (trackPos > m_aTracks[i].m_nLength && m_aTracks[i].m_nLength > 0) {
 				debug("Radio Track %d saved position is %d, Length is only %d\n", i, trackPos, m_aTracks[i].m_nLength);
 				trackPos %= m_aTracks[i].m_nLength;
 			}
@@ -285,7 +285,7 @@ cMusicManager::SetRadioChannelByScript(tTrack station, int32 pos)
 		if (station <= STREAMED_SOUND_RADIO_POLICE) { // shouldn't this be NUM_RADIOS?
 			m_bRadioSetByScript = TRUE;
 			m_nRadioStationScript = station;
-			m_nRadioPosition = pos != -1 ? pos % m_aTracks[station].m_nLength : -1;
+			m_nRadioPosition = pos != -1 && m_aTracks[station].m_nLength > 0 ? pos % m_aTracks[station].m_nLength : -1;
 		}
 	}
 }
@@ -1218,7 +1218,7 @@ cMusicManager::GetTrackStartPos(tTrack track)
 	else
 		m_aTracks[track].m_nLastPosCheckTimer = CTimer::GetTimeInMillisecondsPauseMode();
 
-	if (pos > m_aTracks[track].m_nLength)
+	if (pos > m_aTracks[track].m_nLength && m_aTracks[track].m_nLength > 0)
 		pos %= m_aTracks[track].m_nLength;
 	return pos;
 }
