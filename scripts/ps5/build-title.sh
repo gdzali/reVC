@@ -30,8 +30,10 @@ fi
     -DREVC_PS5_TITLE=ON -DPS5_OPENGL_PREFIX="$gl"
 cmake --build build-ps5-title -j"$(getconf _NPROCESSORS_ONLN)"
 revc_lib=$(find build-ps5-title/src -name 'libreVC.a' | head -1)
-librw_lib=$(find build-ps5-title/vendor/librw -name 'librw.a' | head -1)
-test -s "$revc_lib" && test -s "$librw_lib"
+librw_lib=$(find build-ps5-title/vendor -name 'librw.a' -o -name 'liblibrw.a' | head -1)
+echo "reVC: $revc_lib  librw: $librw_lib"
+test -s "$revc_lib"
+test -s "$librw_lib"
 
 # 2. A staging copy of the boilerplate holding only reVC's glue sources.
 stage="$root/build-ps5-title/app"
