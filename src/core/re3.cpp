@@ -189,11 +189,9 @@ CustomFrontendOptionsPopulate(void)
 		CFileMgr::CloseFile(fd);
 	}
 
+	// models/fonts_t.txd is optional (see TURKISH.md)
 	if (fd = CFileMgr::OpenFile("text/turkish.gxt")) {
-		if (fd2 = CFileMgr::OpenFile("models/fonts_t.txd")) {
-			FrontendOptionAddDynamic("FEL_TUR", 0, 0, MENUALIGN_CENTER, nil, nil, LangTurSelect, nil, nil);
-			CFileMgr::CloseFile(fd2);
-		}
+		FrontendOptionAddDynamic("FEL_TUR", 0, 0, MENUALIGN_CENTER, nil, nil, LangTurSelect, nil, nil);
 		CFileMgr::CloseFile(fd);
 	}
 

@@ -367,3 +367,7 @@ src/extras/GitSHA1.cpp
 
 # PS5 build output
 /build-ps5/
+
+# Turkish text built from a community translation (not ours to redistribute)
+/gamefiles/TEXT/turkish.gxt
+/utils/gxt/turkish.txt

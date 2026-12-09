@@ -138,12 +138,67 @@ def build(tables, lang):
     return b"TABL" + struct.pack("<I", tabl_size) + tabl + b"".join(blobs)
 
 
+def decode_char(c, lang):
+    """Inverse of encode_char (game code -> Unicode)."""
+    if c < 0x80:
+        return chr(c)
+    for i, v in enumerate(FOREIGN_TABLE):
+        if v == c:
+            ch = chr(0x80 + i)
+            if lang == "turkish":
+                for tr, slot in TURKISH_SLOTS.items():
+                    if slot == ch:
+                        return tr
+            return ch
+    return "\ufffd"
+
+
+def decompile(path, lang):
+    """Read a VC .gxt into {table: {key: text}} (MAIN first)."""
+    d = open(path, "rb").read()
+    if d[:4] != b"TABL":
+        raise ValueError("%s is not a GTA VC .gxt (no TABL header)" % path)
+    n = struct.unpack_from("<I", d, 4)[0] // 12
+    result = {}
+    for i in range(n):
+        name, off = struct.unpack_from("<8sI", d, 8 + i * 12)
+        name = name.split(b"\0")[0].decode("ascii")
+        o = off if name == "MAIN" else off + 8
+        if d[o:o + 4] != b"TKEY":
+            raise ValueError("table %s: TKEY missing" % name)
+        ks = struct.unpack_from("<I", d, o + 4)[0]
+        t = o + 8 + ks
+        base = t + 8
+        entries = {}
+        for k in range(ks // 12):
+            soff, key = struct.unpack_from("<I8s", d, o + 8 + k * 12)
+            p, chars = base + soff, []
+            while True:
+                c = struct.unpack_from("<H", d, p)[0]
+                p += 2
+                if not c:
+                    break
+                chars.append(decode_char(c, lang))
+            entries[key.split(b"\0")[0].decode("ascii")] = "".join(chars)
+        result[name] = entries
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lang", default="efigs", choices=["efigs", "turkish"])
+    ap.add_argument("--decompile", action="store_true", help="turn a .gxt back into the text format")
     ap.add_argument("input")
     ap.add_argument("output")
     a = ap.parse_args()
+    if a.decompile:
+        tables = decompile(a.input, a.lang)
+        with open(a.output, "w", encoding="utf-8-sig") as f:
+            for table, entries in tables.items():
+                for key, text in entries.items():
+                    f.write("[%s]\n%s\n\n" % (key if table == "MAIN" else key + ":" + table, text))
+            f.write("[DUMMY]\nLAST LABEL IS NOT COMPILED\n")
+        return
     try:
         out = build(parse(a.input), a.lang)
     except ValueError as e:

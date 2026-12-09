@@ -1,0 +1,163 @@
+{ Turkish text for the menu strings reVC adds to the game (and the language
+  names). merge_translation.py --overrides applies these on top of a Turkish
+  .gxt. Written without g-breve/s-cedilla/dotless i, like the community
+  translation it is merged with, so it also works without models/fonts_t.txd. }
+
+[FEL_ENG]
+INGILIZCE
+
+[FEL_JAP]
+JAPONCA
+
+[FEL_POL]
+LEHCE
+
+[FEL_RUS]
+RUSCA
+
+[FEL_TUR]
+TURKCE
+
+[FET_GFX]
+GRAFIK AYARLARI
+
+[FED_MIP]
+MIP MAPPING
+
+[FED_AAS]
+KENAR YUMUSATMA
+
+[FED_FIL]
+DOKU FILTRELEME
+
+[FED_BIL]
+BILINEER
+
+[FED_TRL]
+TRILINEER
+
+[FED_WND]
+PENCERE
+
+[FED_FLS]
+TAM EKRAN
+
+[FEM_CSB]
+ARA SAHNE KENARLARI
+
+[FEM_SCF]
+EKRAN FORMATI
+
+[FEM_ISL]
+HARITA BELLEK KULLANIMI
+
+[FEM_LOW]
+DUSUK
+
+[FEM_MED]
+ORTA
+
+[FEM_HIG]
+YUKSEK
+
+[FEM_2PR]
+PS2 ALFA TESTI
+
+[FEC_FRC]
+SERBEST KAMERA
+
+[FEC_JOD]
+OYUN KOLUNU ALGILA
+
+[FEC_JPR]
+Oyunda kullanmak istedigin oyun kolunda herhangi bir tusa bas, o kol secilecek.
+
+[FEC_JDE]
+Algilanan oyun kolu
+
+[FET_RMS]
+GOREVI TEKRARLA
+
+[FESZ_RM]
+TEKRAR DENE?
+
+[FED_VPL]
+ARAC GORUNTU ISLEME
+
+[FED_PRM]
+KARAKTER KENAR ISIGI
+
+[FED_RGL]
+YOL PARLAKLIGI
+
+[FED_CLF]
+RENK FILTRESI
+
+[FED_WLM]
+DUNYA ISIK HARITALARI
+
+[FED_MBL]
+HAREKET BULANIKLIGI
+
+[FEM_SIM]
+BASIT
+
+[FEM_NRM]
+NORMAL
+
+[FEM_MOB]
+MOBIL
+
+[FED_MFX]
+MATFX
+
+[FED_NEO]
+NEO
+
+[FEM_PS2]
+PS2
+
+[FEM_XBX]
+XBOX
+
+[FEC_IVP]
+KOLU DIKEYDE TERS CEVIR
+
+[FEM_NON]
+YOK
+
+[FEC_DS2]
+DUALSHOCK 2
+
+[FEC_DS3]
+DUALSHOCK 3
+
+[FEC_DS4]
+DUALSHOCK 4
+
+[FEC_360]
+XBOX 360 KOLU
+
+[FEC_ONE]
+XBOX ONE KOLU
+
+[FEC_NSW]
+NINTENDO SWITCH KOLU
+
+[FEC_TYP]
+OYUN KOLU TIPI
+
+[FET_AGS]
+OYUN KOLU AYARLARI
+
+[FEM_AUT]
+OTOMATIK
+
+[FEM_PED]
+YAYA YOGUNLUGU
+
+[FEM_CAR]
+ARAC YOGUNLUGU
+
+[DUMMY]
+LAST LABEL IS NOT COMPILED

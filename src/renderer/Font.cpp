@@ -301,6 +301,21 @@ int CFont::PS2Symbol = BUTTON_NONE;
 int CFont::ButtonsSlot = -1;
 #endif // BUTTON_ICONS
 
+#ifdef MORE_LANGUAGES
+// fonts_t.txd adds G/g breve, S/s cedilla, I dot, dotless i (utils/fonts/make_turkish_font.py).
+// Without it Turkish text still works if it avoids those letters.
+static const char *
+TurkishFontTxd(void)
+{
+	int fd = CFileMgr::OpenFile("models/fonts_t.txd", "rb");
+	if (fd) {
+		CFileMgr::CloseFile(fd);
+		return "MODELS/FONTS_T.TXD";
+	}
+	return "MODELS/FONTS.TXD";
+}
+#endif
+
 void
 CFont::Initialise(void)
 {
@@ -325,7 +340,7 @@ CFont::Initialise(void)
 		CTxdStore::LoadTxd(slot, "MODELS/FONTS_J.TXD");
 		break;
 	case FONT_LANGSET_TURKISH:
-		CTxdStore::LoadTxd(slot, "MODELS/FONTS_T.TXD");
+		CTxdStore::LoadTxd(slot, TurkishFontTxd());
 		break;
 	}
 #else
@@ -441,7 +456,7 @@ CFont::ReloadFonts(uint8 set)
 			CTxdStore::LoadTxd(Slot, "MODELS/FONTS_J.TXD");
 			break;
 		case FONT_LANGSET_TURKISH:
-			CTxdStore::LoadTxd(Slot, "MODELS/FONTS_T.TXD");
+			CTxdStore::LoadTxd(Slot, TurkishFontTxd());
 			break;
 		}
 		CTxdStore::SetCurrentTxd(Slot);
