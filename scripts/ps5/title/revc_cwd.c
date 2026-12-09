@@ -14,6 +14,7 @@
 #define REVC_PATH_MAX 1024
 
 int __real_chdir(const char *path);
+int __real_stat(const char *path, struct stat *st);
 
 static char revc_cwd[REVC_PATH_MAX] = "/app0";
 
@@ -68,17 +69,28 @@ static int revc_absolute(const char *path, char *out, size_t size)
 	return 0;
 }
 
+static void revc_fixcase(char *abs);
+
+/* A title may not change its working directory (chdir fails with EPERM),
+ * so the directory only exists here: every wrapped path call resolves
+ * relative paths against it. */
 int __wrap_chdir(const char *path)
 {
 	char abs[REVC_PATH_MAX];
+	struct stat st;
 	if(revc_absolute(path, abs, sizeof(abs)) != 0)
 		return -1;
-	int r = __real_chdir(abs);
-	if(r == 0)
-		strcpy(revc_cwd, abs);
-	else
+	revc_fixcase(abs);
+	if(__real_stat(abs, &st) != 0){
 		fprintf(stdout, "\nchdir %s (asked %s) failed: errno %d\n", abs, path, errno);
-	return r;
+		return -1;
+	}
+	if(!S_ISDIR(st.st_mode)){
+		errno = ENOTDIR;
+		return -1;
+	}
+	strcpy(revc_cwd, abs);
+	return 0;
 }
 
 char *__wrap_getcwd(char *buf, size_t size)
@@ -126,7 +138,6 @@ char *__wrap_realpath(const char *path, char *resolved)
 
 #define REVC_O_CREAT 0x0200 /* FreeBSD */
 
-int __real_stat(const char *path, struct stat *st);
 DIR *__real_opendir(const char *path);
 
 /* The game asks for files in any case ("AMERICAN.GXT" for american.gxt) and
