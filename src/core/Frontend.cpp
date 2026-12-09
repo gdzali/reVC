@@ -486,7 +486,7 @@ CMenuManager::CMenuManager()
 #endif
 	m_PrefsVsync = 0;
 	m_PrefsVsyncDisp = 1;
-	m_PrefsFrameLimiter = 1;
+	m_PrefsFrameLimiter = FRAMELIMIT_DEFAULT;
 	m_PrefsLanguage = 0;
 	field_54 = 0;
 	m_PrefsAllowNastyGame = 1;
@@ -1159,7 +1159,13 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 					rightText = TheText.Get(m_PrefsVsyncDisp ? "FEM_ON" : "FEM_OFF");
 					break;
 				case MENUACTION_FRAMELIMIT:
-					rightText = TheText.Get(m_PrefsFrameLimiter ? "FEM_ON" : "FEM_OFF");
+					if (m_PrefsFrameLimiter == FRAMELIMIT_OFF)
+						rightText = TheText.Get("FEM_OFF");
+					else {
+						sprintf(asciiTemp, "%d FPS", FrameLimitFPS(m_PrefsFrameLimiter));
+						AsciiToUnicode(asciiTemp, unicodeTemp);
+						rightText = unicodeTemp;
+					}
 					break;
 				case MENUACTION_TRAILS:
 					rightText = TheText.Get(CMBlur::BlurOn ? "FEM_ON" : "FEM_OFF");
@@ -3076,6 +3082,17 @@ CMenuManager::LoadAllTextures()
 }
 
 void
+CMenuManager::ApplyFrameLimit()
+{
+	static int8 applied = -1;
+	if (m_PrefsFrameLimiter == applied)
+		return;
+	applied = m_PrefsFrameLimiter;
+	if (FrameLimitFPS(applied) > 0)
+		RsGlobal.maxFPS = FrameLimitFPS(applied);
+}
+
+void
 CMenuManager::LoadSettings()
 {
 	CFileMgr::SetDirMyDocuments();
@@ -4924,7 +4941,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 #endif
 					m_PrefsShowLegends = true;
 					m_PrefsVsyncDisp = true;
-					m_PrefsFrameLimiter = true;
+					m_PrefsFrameLimiter = FRAMELIMIT_DEFAULT;
 					m_PrefsRadarMode = 0;
 					m_PrefsShowHud = true;
 					m_nDisplayVideoMode = m_nPrefsVideoMode;
@@ -5227,7 +5244,9 @@ CMenuManager::ProcessOnOffMenuOptions()
 		SaveSettings(); // FIX: Again... This makes me very unhappy
 		break;
 	case MENUACTION_FRAMELIMIT:
-		m_PrefsFrameLimiter = !m_PrefsFrameLimiter;
+		// 30 -> 60 -> 120 -> off -> 30
+		m_PrefsFrameLimiter = (m_PrefsFrameLimiter + 1) % FRAMELIMIT_NUM;
+		ApplyFrameLimit();
 		SaveSettings();
 		break;
 	case MENUACTION_TRAILS:

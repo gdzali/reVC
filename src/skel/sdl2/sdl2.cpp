@@ -141,7 +141,9 @@ void
 psCameraShowRaster(RwCamera *camera)
 {
 #ifdef LEGACY_MENU_OPTIONS
-    if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
+    // A 120 fps cap can't be reached while waiting for a 60 Hz vsync
+    if ((FrontEndMenuManager.m_PrefsVsync && FrontEndMenuManager.m_PrefsFrameLimiter != CMenuManager::FRAMELIMIT_120)
+        || FrontEndMenuManager.m_bMenuActive)
 #else
         if (FrontEndMenuManager.m_PrefsFrameLimiter || FrontEndMenuManager.m_bMenuActive)
 #endif
@@ -1803,7 +1805,8 @@ main(int argc, char *argv[])
                         float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
                         if ( RwInitialised )
                         {
-                            if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
+                            FrontEndMenuManager.ApplyFrameLimit();
+							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
                                 RsEventHandler(rsIDLE, (void *)TRUE);
                         }
                         break;

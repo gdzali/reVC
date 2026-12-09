@@ -612,7 +612,19 @@ public:
 	int8 m_PrefsUseWideScreen;
 	int8 m_PrefsVsync;
 	int8 m_PrefsVsyncDisp;
-	int8 m_PrefsFrameLimiter;
+	int8 m_PrefsFrameLimiter; // FRAMELIMIT_*: 0 off, 1 = 30 fps (the original "on"), 2 = 60, 3 = 120
+	enum { FRAMELIMIT_OFF, FRAMELIMIT_30, FRAMELIMIT_60, FRAMELIMIT_120, FRAMELIMIT_NUM };
+	static int FrameLimitFPS(int8 pref) {
+		static const int fps[FRAMELIMIT_NUM] = { 0, 30, 60, 120 };
+		return pref > 0 && pref < FRAMELIMIT_NUM ? fps[pref] : (pref ? 30 : 0);
+	}
+	// Copies a changed frame-limit preference into RsGlobal.maxFPS (leaves debug-menu edits alone otherwise).
+	void ApplyFrameLimit();
+#ifdef __PROSPERO__
+#define FRAMELIMIT_DEFAULT CMenuManager::FRAMELIMIT_60
+#else
+#define FRAMELIMIT_DEFAULT CMenuManager::FRAMELIMIT_30
+#endif
 	int8 m_nPrefsAudio3DProviderIndex;
 	int8 m_PrefsSpeakers;
 	int8 m_PrefsDMA;
