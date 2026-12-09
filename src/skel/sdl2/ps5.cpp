@@ -40,7 +40,9 @@ static void
 RawLog(const char *s)
 {
 	write(STDERR_FILENO, s, strlen(s));
+#ifndef REVC_PS5_TITLE
 	klog_puts(s);
+#endif
 }
 
 static void
@@ -59,10 +61,17 @@ CrashHandler(int sig, siginfo_t *si, void *ucv)
 {
 	ucontext_t *uc = (ucontext_t *)ucv;
 	uintptr_t base = (uintptr_t)&main;
+
+	// the fault itself first, in case reading the context faults too
+	RawLogf("\n*** reVC crashed: signal %d, fault address %p, main %p\n", sig, si ? si->si_addr : NULL, (void *)base);
+	if(uc == NULL) {
+		RawLog("*** no context\n");
+		signal(sig, SIG_DFL);
+		raise(sig);
+		return;
+	}
 	uintptr_t rip = uc->uc_mcontext.mc_rip;
 	uintptr_t *rsp = (uintptr_t *)uc->uc_mcontext.mc_rsp;
-
-	RawLogf("\n*** reVC crashed: signal %d (%s), fault address %p\n", sig, strsignal(sig), si->si_addr);
 	RawLogf("*** rip %p, main %p, rip-main %+lld\n", (void *)rip, (void *)base, (long long)(rip - base));
 	RawLog("*** possible return addresses on the stack (offset from main):\n");
 	int found = 0;
@@ -306,12 +315,8 @@ OpenLog(const char *logDir)
 	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
 	sigemptyset(&sa.sa_mask);
 	int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
-#ifndef REVC_PS5_TITLE
 	for(int s : sigs)
 		sigaction(s, &sa, NULL);
-#else
-	(void)sigs;
-#endif
 	ps5LogOpen = true;
 }
 
