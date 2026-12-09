@@ -1722,7 +1722,14 @@ void CHud::Initialise()
 	CTxdStore::SetCurrentTxd(HudTXD);
 
 	for (int i = 0; i < NUM_HUD_SPRITES; i++) {
+#ifdef REVC_PS5_TITLE
+		printf("hud sprite %d: %s / %s ...", i, WeaponFilenames[i].name ? WeaponFilenames[i].name : "-",
+			WeaponFilenames[i].mask ? WeaponFilenames[i].mask : "-");
+#endif
 		Sprites[i].SetTexture(WeaponFilenames[i].name, WeaponFilenames[i].mask);
+#ifdef REVC_PS5_TITLE
+		printf(" %s\n", Sprites[i].m_pTexture ? "ok" : "missing");
+#endif
 	}
 	PS5_TITLE_STAGE("CHud::Initialise: hud sprites set");
 
