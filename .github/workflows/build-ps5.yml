@@ -76,3 +76,17 @@ jobs:
         with:
           name: reVC-ps5-title
           path: build-ps5-title/app/dist/
+      - name: Show the title's imports
+        if: always()
+        run: |
+          elf=build-ps5-title/app/build/llvm-pie.elf
+          test -f "$elf" || exit 0
+          llvm-readelf-18 -d "$elf" | grep -E 'NEEDED|SONAME' || true
+          llvm-readelf-18 --dyn-syms -W "$elf" | awk '$7=="UND" && $8!="" {print $8}' | sort -u > imports.txt
+          wc -l imports.txt; cat imports.txt
+          mkdir -p dbg && cp "$elf" dbg/ && cp imports.txt dbg/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reVC-ps5-title-debug
+          path: dbg/
