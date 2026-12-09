@@ -335,9 +335,56 @@ HoldAtExit(void)
 		sleep(1);
 }
 
+// Hang finder: when no stage is reached for a while, the main thread is
+// interrupted and lists the code addresses on its stack (offsets from main,
+// like the crash report), so a hang can be located without a debugger.
+static pthread_t ps5MainThread;
+
+static void
+StackDumpHandler(int sig)
+{
+	(void)sig;
+	uintptr_t base = (uintptr_t)&main;
+	volatile uintptr_t here = 0;
+	uintptr_t *sp = (uintptr_t *)&here;
+	RawLogf("\n*** main thread looks stuck after stage %d; main %p, code addresses on its stack:\n",
+		ps5StageCount, (void *)base);
+	int found = 0;
+	for(int i = 0; i < 4096 && found < 40; i++) {
+		uintptr_t v = sp[i];
+		if(v > base - (48 << 20) && v < base + (48 << 20)) {
+			RawLogf("***   %p  main%+lld\n", (void *)v, (long long)(v - base));
+			found++;
+		}
+	}
+}
+
+static void *
+Watchdog(void *)
+{
+	int last = -1, still = 0, dumps = 0;
+	for(;;) {
+		sleep(1);
+		int n = ps5StageCount;
+		if(n != last) {
+			last = n;
+			still = 0;
+			continue;
+		}
+		if(++still == 20 && dumps < 4) {
+			dumps++;
+			still = 0;
+			pthread_kill(ps5MainThread, SIGUSR2);
+		}
+	}
+	return NULL;
+}
+
 static void
 PS5_TitleEarlyInit(void)
 {
+	ps5MainThread = pthread_self();
+	signal(SIGUSR2, StackDumpHandler);
 	mkdir(REVC_PS5_WRITE_DIR, 0755);
 	OpenLog(REVC_PS5_WRITE_DIR);
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -350,6 +397,8 @@ PS5_TitleEarlyInit(void)
 	else
 		printf("log server: pthread_create failed\n");
 	PS5_Stage("preinit: log server started");
+	if(pthread_create(&thread, NULL, Watchdog, NULL) == 0)
+		pthread_detach(thread);
 	// Give the PC a moment to connect before static constructors run.
 	for(int i = 0; i < 20; i++)
 		usleep(100000);
