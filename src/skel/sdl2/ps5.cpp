@@ -72,6 +72,25 @@ CrashHandler(int sig, siginfo_t *si, void *ucv)
 		raise(sig);
 		return;
 	}
+#ifdef REVC_PS5_TITLE
+	// The SDK's ucontext_t doesn't match what a title gets: print it raw, then
+	// the code addresses above this frame (the crashed thread's own stack).
+	{
+		const uintptr_t *w = (const uintptr_t *)ucv;
+		for(int i = 0; i < 48; i += 4)
+			RawLogf("*** uc+%03x: %llx %llx %llx %llx\n", i * 8, (unsigned long long)w[i], (unsigned long long)w[i + 1],
+				(unsigned long long)w[i + 2], (unsigned long long)w[i + 3]);
+		volatile uintptr_t here = 0;
+		const uintptr_t *sp = (const uintptr_t *)&here;
+		int n = 0;
+		RawLog("*** code addresses on the stack:\n");
+		for(int i = 0; i < 4096 && n < 80; i++)
+			if(sp[i] >= (base & ~0xfffffull) && sp[i] < base + (24 << 20)) {
+				RawLogf("*** [%d] %llx\n", i, (unsigned long long)sp[i]);
+				n++;
+			}
+	}
+#endif
 	uintptr_t rip = uc->uc_mcontext.mc_rip;
 	uintptr_t *rsp = (uintptr_t *)uc->uc_mcontext.mc_rsp;
 	RawLogf("*** rip %p, main %p, rip-main %+lld\n", (void *)rip, (void *)base, (long long)(rip - base));
