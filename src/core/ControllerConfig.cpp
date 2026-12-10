@@ -2062,6 +2062,10 @@ wchar *CControllerConfigManager::GetControllerSettingTextWithOrderNumber(e_Contr
 {
 	for (int i = 0; i < MAX_CONTROLLERTYPES; i++)
 	{
+#ifdef REVC_PS5_TITLE
+		if (i != JOYSTICK)	// controller only
+			continue;
+#endif
 		if (m_aSettings[action][i].m_ContSetOrder == setorder)
 		{
 			switch (i)
@@ -2463,6 +2467,21 @@ wchar *CControllerConfigManager::GetControllerSettingTextJoystick(e_ControllerAc
 
 	static wchar NewStringWithNumber[30];
 
+#if defined REVC_PS5_TITLE && defined BUTTON_ICONS
+	// the button's icon, numbered as in MapIdToButtonId
+	static const char order[] = " OXQTMVKJ AC U>D<";	// create and options have none
+	int32 key = m_aSettings[action][JOYSTICK].m_Key;
+	if (key > 0 && key < (int32)sizeof(order) - 1 && order[key] != ' ') {
+		NewStringWithNumber[0] = NewStringWithNumber[2] = '~';
+		NewStringWithNumber[1] = order[key];
+		NewStringWithNumber[3] = 0;
+		return NewStringWithNumber;
+	}
+	if (key == 9 || key == 12) {
+		AsciiToUnicode(key == 9 ? "CREATE" : "OPTIONS", NewStringWithNumber);
+		return NewStringWithNumber;
+	}
+#endif
 	CMessages::InsertNumberInString(TheText.Get("FEC_JBO"),		// JOY ~1~
 		m_aSettings[action][JOYSTICK].m_Key, -1, -1, -1, -1, -1,
 		NewStringWithNumber);

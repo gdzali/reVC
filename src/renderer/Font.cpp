@@ -1228,7 +1228,7 @@ CFont::TurkishSizeIndex(wchar c)
 	// heading font
 	case 187: return 'S' - 32 + 122;
 	case 191: case 192: return 'I' - 32 + 122;
-	case 195: return 'G' - 32 + 122;
+	case 181: return 'G' - 32 + 122;
 	}
 	return c;
 }
@@ -1961,6 +1961,8 @@ wchar CFont::FindNewCharacter(wchar c)
 #ifdef MORE_LANGUAGES
 	// the heading font's I has a dot: both dotless ones get a glyph of their own
 	if (LanguageSet == FONT_LANGSET_TURKISH && (c == 'I' - 32 || c == 129)) return 192;
+	// and the last row is too low for a G with its breve
+	if (LanguageSet == FONT_LANGSET_TURKISH && (c == 110 || c == 133)) return 181;
 #endif
 	if (c >= 16 && c <= 26) return c + 128;
 	if (c >= 8 && c <= 9) return c + 86;

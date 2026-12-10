@@ -228,6 +228,38 @@ def make_letter(tex, dst_idx, src_idx, mark, dot_src=None):
     return True
 
 
+def borrow_cedilla(tex, dst_idx, base_idx, c_idx, ccedilla_idx):
+    """base letter + the tail of the font's own c with cedilla"""
+    dst, base, ced = Cell(tex, dst_idx), Cell(tex, base_idx), Cell(tex, ccedilla_idx)
+    cb, bb, eb = Cell(tex, c_idx).bbox(), base.bbox(), ced.bbox()
+    dst.copy_from(base)
+    # the letter may sit a few rows lower in the cell of the one with the tail
+    tail = [x for x in range(ced.w) if max(ced.a[y][x] for y in range(cb[3] + 1, eb[3] + 1)) > 64]
+    ox = round((bb[0] + bb[2]) / 2 - (tail[0] + tail[-1]) / 2)
+    for y in range(cb[3] + 1, ced.h):
+        for x in range(ced.w):
+            if x >= tail[0] - 1 and x <= tail[-1] + 1 and 0 <= x + ox < dst.w and y + bb[3] - cb[3] < dst.h:
+                q = y + bb[3] - cb[3]
+                dst.a[q][x + ox] = max(dst.a[q][x + ox], ced.a[y][x])
+    dst.store()
+
+
+def heading_breve(tex, dst_idx, base_idx):
+    """blocky like the heading font's other accents: six rows on top of the letter"""
+    dst, base = Cell(tex, dst_idx), Cell(tex, base_idx)
+    x0, y0, x1, _ = base.bbox()
+    dst.copy_from(base)
+    s = tex.w / 512
+    left, right, top = x0 + round(1 * s), x1 - round(1 * s), max(0, y0 - round(6 * s))
+    for y in range(top, y0 - round(1 * s)):
+        r = (y - top) / s
+        for x in range(left, right + 1):
+            edge = min(x - left, right - x) / s
+            if (edge < 5 if r < 2 else edge >= (0 if r < 4 else 2)):
+                dst.a[y][x] = 255
+    dst.store()
+
+
 def build(src_path, out_path, preview_dir=None):
     _, textures = txdfont.read_txd(src_path)
     names = {t.name.lower(): t for t in textures}
@@ -238,11 +270,15 @@ def build(src_path, out_path, preview_dir=None):
             dot_src = Cell(tex, ord("i") - 32) if mark == "dot" else None
             make_letter(tex, code - 32, ord(base) - 32, mark, dot_src)
         if tex.name.lower() == "font1":
-            # heading font in the lower half of font1 (capitals only)
-            for letter, base, mark, code in SLOTS:
-                if letter.islower() or mark == "dotless":
-                    continue
-                make_letter(tex, find_new_character(code - 32), find_new_character(ord(base) - 32), mark)
+            n = find_new_character
+            g = {ch: ord(ch) - 32 for ch in "cCgGsS"}
+            borrow_cedilla(tex, 125, g["s"], g["c"], 124)
+            borrow_cedilla(tex, 102, g["S"], g["C"], 101)
+            # heading font in the lower half of font1 (capitals only). Slot 181
+            # because the last row is too low for a G (see CFont::FindNewCharacter).
+            borrow_cedilla(tex, n(102), n(g["S"]), n(g["C"]), n(101))
+            heading_breve(tex, 181, n(g["G"]))
+            make_letter(tex, n(106), n(ord("I") - 32), "dot")
             # Its I has a dot. The dotless one gets a slot of its own (see
             # CFont::FindNewCharacter): as tall as the other capitals, the gap filled.
             src, dst = Cell(tex, find_new_character(ord("I") - 32)), Cell(tex, 192)
