@@ -45,10 +45,10 @@ static const TourStop stops[] = {
 	{ "North Point Mall, walking", 460.0f, 1030.0f, 16, WEATHER_SUNNY, WALK },
 	{ "Little Havana, walking", -1000.0f, -550.0f, 12, WEATHER_SUNNY, WALK },
 	{ "Downtown, night, rain, walking", -650.0f, 900.0f, 21, WEATHER_RAINY, WALK },
-	{ "Ocean Drive, day, driving", 460.0f, -600.0f, 13, WEATHER_SUNNY, DRIVE },
-	{ "Downtown, night, rain, driving", -650.0f, 900.0f, 21, WEATHER_RAINY, DRIVE },
 	{ "Ocean Drive, driving, one pass", 460.0f, -600.0f, 13, WEATHER_SUNNY, DRIVE, true },
 	{ "Downtown, driving, one pass", -650.0f, 900.0f, 21, WEATHER_RAINY, DRIVE, true },
+	{ "Ocean Drive, day, driving", 460.0f, -600.0f, 13, WEATHER_SUNNY, DRIVE },
+	{ "Downtown, night, rain, driving", -650.0f, 900.0f, 21, WEATHER_RAINY, DRIVE },
 };
 
 #define SETTLE_MS 6000.0

@@ -1930,7 +1930,14 @@ extern volatile int ps5Frames, ps5JoyId;
                         if ( RwInitialised )
                         {
                             FrontEndMenuManager.ApplyFrameLimit();
-							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
+							bool limit = FrontEndMenuManager.m_PrefsFrameLimiter != 0;
+#ifdef REVC_PS5_TITLE
+							// The title's output is 60 Hz, so vsync alone gives 60 fps. The limiter
+							// counts whole milliseconds: it waits 17 ms (58.8 fps) and misses vsyncs.
+							if (FrontEndMenuManager.m_PrefsVsync && FrontEndMenuManager.m_PrefsFrameLimiter == CMenuManager::FRAMELIMIT_60)
+								limit = false;
+#endif
+							if (!limit || (1000.0f / (float)RsGlobal.maxFPS) < ms)
                             {
                                 RsEventHandler(rsIDLE, (void *)TRUE);
 #ifdef REVC_PS5_TITLE
