@@ -633,6 +633,13 @@ bool LoadINISettings()
 				else
 					ReadIniIfExists(option.m_CFO->saveCat, option.m_CFO->save, (int8*)option.m_CFO->value);
 
+#if defined(REVC_PS5_TITLE) && defined(GAMEPAD_MENU)
+				// Settings saved before the DualSense became the default still say
+				// Xbox One; a PS5 only has PlayStation controllers.
+				if ((int8*)option.m_CFO->value == &FrontEndMenuManager.m_PrefsControllerType &&
+				    (uint8)FrontEndMenuManager.m_PrefsControllerType > CMenuManager::CONTROLLER_DUALSHOCK4)
+					FrontEndMenuManager.m_PrefsControllerType = CMenuManager::CONTROLLER_DUALSHOCK4;
+#endif
 				if (option.m_Action == MENUACTION_CFO_SELECT) {
 					option.m_CFOSelect->lastSavedValue = option.m_CFOSelect->displayedValue = *(int8*)option.m_CFO->value;
 				}
