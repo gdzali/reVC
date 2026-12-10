@@ -748,8 +748,10 @@ bool IsThisJoystickBlacklisted(int i)
 
 void _InputInitialiseJoys()
 {
-    PSGLOBAL(joy1id) = -1;
-    PSGLOBAL(joy2id) = -1;
+    // A video mode change comes through here too. Pads that are already open get
+    // no new "added" event, so keep their ids.
+    PSGLOBAL(joy1id) = gamepad1 ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad1)) : -1;
+    PSGLOBAL(joy2id) = gamepad2 ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad2)) : -1;
 
 #ifdef __PROSPERO__
     // The DualSense is the only input on PS5: make sure SDL's controller
