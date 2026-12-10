@@ -1,5 +1,5 @@
 diff --git a/src/gl/gl3device.cpp b/src/gl/gl3device.cpp
-index 6a4c8dd..440e514 100644
+index 6a4c8dd..6922ccd 100644
 --- a/src/gl/gl3device.cpp
 +++ b/src/gl/gl3device.cpp
 @@ -16,6 +16,23 @@
@@ -351,7 +351,37 @@ index 6a4c8dd..440e514 100644
  			uint32 filter = rwStateCache.texstage[stage].filter;
  			uint32 addrU = rwStateCache.texstage[stage].addressingU;
  			uint32 addrV = rwStateCache.texstage[stage].addressingV;
-@@ -1244,7 +1547,10 @@ getFramebufferRect(Raster *frameBuffer)
+@@ -982,12 +1285,29 @@ resetRenderState(void)
+ 	setActiveTexture(0);
+ }
+ 
++#ifdef LIBRW_PS5_EGL
++// The PS2 alpha test draws see-through meshes twice, for clean soft edges.
++// They are too small to see on objects further away than this (at a view window
++// of 1), which are drawn once: every draw call is expensive here.
++float32 ps5OnePassDistance = 40.0f;
++bool ps5FarObject;
++#endif
++
+ void
+ setWorldMatrix(Matrix *mat)
+ {
+ 	convMatrix(&uniformObject.world, mat);
+ 	setUniform(u_world, &uniformObject.world);
+ 	objectDirty = 1;
++#ifdef LIBRW_PS5_EGL
++	Camera *cam = (Camera*)engine->currentCamera;
++	if(cam){
++		V3d d = sub(mat->pos, cam->getFrame()->getLTM()->pos);
++		float32 far = ps5OnePassDistance/cam->viewWindow.x;
++		ps5FarObject = dot(d, d) > far*far;
++	}else
++		ps5FarObject = false;
++#endif
+ }
+ 
+ int32
+@@ -1244,7 +1564,10 @@ getFramebufferRect(Raster *frameBuffer)
  	Rect r;
  	Raster *fb = frameBuffer->parent;
  	if(fb->type == Raster::CAMERA){
@@ -363,7 +393,7 @@ index 6a4c8dd..440e514 100644
  		SDL_GetWindowSize(glGlobals.window, &r.w, &r.h);
  #else
  		glfwGetFramebufferSize(glGlobals.window, &r.w, &r.h);
-@@ -1400,13 +1706,118 @@ clearCamera(Camera *cam, RGBA *col, uint32 mode)
+@@ -1400,13 +1723,118 @@ clearCamera(Camera *cam, RGBA *col, uint32 mode)
  		glDisable(GL_SCISSOR_TEST);
  }
  
@@ -483,7 +513,7 @@ index 6a4c8dd..440e514 100644
  	if(flags & Raster::FLIPWAITVSYNCH)
  		SDL_GL_SetSwapInterval(1);
  	else
-@@ -1507,6 +1918,26 @@ openSDL2(EngineOpenParams *openparams)
+@@ -1507,6 +1935,26 @@ openSDL2(EngineOpenParams *openparams)
  
  	memset(&gl3Caps, 0, sizeof(gl3Caps));
  
@@ -510,7 +540,7 @@ index 6a4c8dd..440e514 100644
  	/* Init SDL */
  	if(SDL_InitSubSystem(SDL_INIT_VIDEO)){
  		RWERROR((ERR_GENERAL, SDL_GetError()));
-@@ -1524,6 +1955,9 @@ openSDL2(EngineOpenParams *openparams)
+@@ -1524,6 +1972,9 @@ openSDL2(EngineOpenParams *openparams)
  static int
  closeSDL2(void)
  {
@@ -520,7 +550,7 @@ index 6a4c8dd..440e514 100644
  	SDL_QuitSubSystem(SDL_INIT_VIDEO);
  	return 1;
  }
-@@ -1539,9 +1973,93 @@ static struct {
+@@ -1539,9 +1990,93 @@ static struct {
  	{ 0, 0, 0 },
  };
  
@@ -614,7 +644,7 @@ index 6a4c8dd..440e514 100644
  	SDL_Window *win;
  	SDL_GLContext ctx;
  	DisplayMode *mode;
-@@ -1599,6 +2117,18 @@ startSDL2(void)
+@@ -1599,6 +2134,18 @@ startSDL2(void)
  static int
  stopSDL2(void)
  {
@@ -633,7 +663,7 @@ index 6a4c8dd..440e514 100644
  	SDL_GL_DeleteContext(glGlobals.glcontext);
  	SDL_DestroyWindow(glGlobals.window);
  	return 1;
-@@ -1841,6 +2371,9 @@ initOpenGL(void)
+@@ -1841,6 +2388,9 @@ initOpenGL(void)
  	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1,
  	             0, GL_RGBA, GL_UNSIGNED_BYTE, &whitepixel);
  
@@ -643,7 +673,7 @@ index 6a4c8dd..440e514 100644
  	resetRenderState();
  
  	glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAnisotropy);
-@@ -1951,13 +2484,21 @@ deviceSystemSDL2(DeviceReq req, void *arg, int32 n)
+@@ -1951,13 +2501,21 @@ deviceSystemSDL2(DeviceReq req, void *arg, int32 n)
  		return glGlobals.currentDisplay;
  
  	case DEVICESETSUBSYSTEM:
@@ -1074,6 +1104,22 @@ index b7c3941..5167e49 100644
  	return dst;
  }
  
+diff --git a/src/gl/gl3render.cpp b/src/gl/gl3render.cpp
+index a02c5c0..dc235e9 100644
+--- a/src/gl/gl3render.cpp
++++ b/src/gl/gl3render.cpp
+@@ -64,7 +64,11 @@ drawInst_GSemu(InstanceDataHeader *header, InstanceData *inst)
+ void
+ drawInst(InstanceDataHeader *header, InstanceData *inst)
+ {
++#ifdef LIBRW_PS5_EGL
++	if(rw::GetRenderState(rw::GSALPHATEST) && !ps5FarObject)
++#else
+ 	if(rw::GetRenderState(rw::GSALPHATEST))
++#endif
+ 		drawInst_GSemu(header, inst);
+ 	else
+ 		drawInst_simple(header, inst);
 diff --git a/src/gl/gl3skin.cpp b/src/gl/gl3skin.cpp
 index 6b69bbd..64013ac 100644
 --- a/src/gl/gl3skin.cpp
@@ -1104,7 +1150,7 @@ index 6b69bbd..64013ac 100644
  	Driver::registerPlugin(PLATFORM_GL3, 0, ID_SKIN,
  	                       skinOpen, skinClose);
 diff --git a/src/gl/rwgl3.h b/src/gl/rwgl3.h
-index 3275679..dd79b01 100644
+index 3275679..342f3ef 100644
 --- a/src/gl/rwgl3.h
 +++ b/src/gl/rwgl3.h
 @@ -268,6 +268,12 @@ struct Gl3Raster
@@ -1120,13 +1166,15 @@ index 3275679..dd79b01 100644
  };
  
  struct Gl3Caps
-@@ -283,6 +289,10 @@ extern Gl3Caps gl3Caps;
+@@ -283,6 +289,12 @@ extern Gl3Caps gl3Caps;
  // In most cases that's not an issue, but when it is,
  // this has to be set before the texture is filled:
  extern bool32 needToReadBackTextures;
 +#ifdef LIBRW_PS5_EGL
 +extern int32 ps5TextureScale;	// 1, 2 or 3: upscale textures on the GPU
 +void ps5ForgetHd(Raster *raster);
++extern float32 ps5OnePassDistance;
++extern bool ps5FarObject;	// set by setWorldMatrix
 +#endif
  
  void allocateDXT(Raster *raster, int32 dxt, int32 numLevels, bool32 hasAlpha);
