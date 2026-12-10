@@ -19,6 +19,7 @@
 #include "PlayerPed.h"
 #include "Pools.h"
 #include "Streaming.h"
+#include "Text.h"
 #include "Timer.h"
 #include "Weather.h"
 #include "World.h"
@@ -125,10 +126,79 @@ Begin(const TourStop &s)
 	printf("tour: now at \"%s\"\n", s.name);
 }
 
+// REVC_TOUR=3: shows texts with button icons and the menu pages one after the
+// other, to check a translation on pictures
+static const struct {
+	const char *help, *message;
+	int menu;
+} texts[] = {
+	{ "HELP4_A", "BUYGARS", -1 },
+	{ "HELP5_A", nil, -1 },
+	{ "HELP6_C", nil, -1 },
+	{ "HELP2_A", nil, -1 },
+	{ "HELP7_A", nil, -1 },
+	{ "HELP8_A", nil, -1 },
+	{ nil, nil, MENUPAGE_PAUSE_MENU },
+	{ nil, nil, MENUPAGE_OPTIONS },
+	{ nil, nil, MENUPAGE_CONTROLLER_PC },
+	{ nil, nil, MENUPAGE_KEYBOARD_CONTROLS },
+	{ nil, nil, MENUPAGE_SOUND_SETTINGS },
+	{ nil, nil, MENUPAGE_DISPLAY_SETTINGS },
+#ifdef GRAPHICS_MENU_OPTIONS
+	{ nil, nil, MENUPAGE_GRAPHICS_SETTINGS },
+#endif
+	{ nil, nil, MENUPAGE_LANGUAGE_SETTINGS },
+	{ nil, nil, MENUPAGE_STATS },
+	{ nil, nil, MENUPAGE_BRIEFS },
+	{ nil, nil, MENUPAGE_MAP },
+};
+
+static void
+TextFrame(void)
+{
+	static int n = -1;
+	static double next;
+	double now = psTimer();
+	if(n < 0){
+		if(FindPlayerPed() == nil || CCutsceneMgr::IsRunning() || CPad::GetPad(0)->ArePlayerControlsDisabled() ||
+		   TheCamera.m_WideScreenOn || CTimer::GetTimeInMilliseconds() < 20000)
+			next = now + 5000.0;
+	}
+	if(now < next || n >= (int)ARRAY_SIZE(texts))
+		return;
+	if(++n == (int)ARRAY_SIZE(texts)){
+		printf("tour: done\n");
+		return;
+	}
+	next = now + 5000.0;
+	if(texts[n].help)
+		CHud::SetHelpMessage(TheText.Get(texts[n].help), true);
+	if(texts[n].message)
+		CHud::SetMessage(TheText.Get(texts[n].message));
+	if(texts[n].menu >= 0){
+		if(!FrontEndMenuManager.m_bMenuActive)
+			FrontEndMenuManager.RequestFrontEndStartUp();
+		else{
+			FrontEndMenuManager.m_nCurrScreen = texts[n].menu;
+			FrontEndMenuManager.m_nCurrOption = 0;
+		}
+	}
+	printf("tour: text %d %s menu page %d\n", n, texts[n].help ? texts[n].help : "-", texts[n].menu);
+}
+
 // After each shown frame
 void
 PS5_TourFrame(void)
 {
+	static int showTexts = -1;
+	if(showTexts < 0){
+		const char *e = getenv("REVC_TOUR");
+		showTexts = e && e[0] == '3';
+	}
+	if(showTexts){
+		TextFrame();
+		return;
+	}
 	if(stop == -2){
 		const char *e = getenv("REVC_TOUR");
 		photos = e && e[0] == '2';	// no HUD, for pictures
