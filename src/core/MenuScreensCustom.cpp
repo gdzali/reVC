@@ -49,6 +49,12 @@
 	#define MULTISAMPLING_SELECTOR
 #endif
 
+#ifdef REVC_PS5_TITLE
+	#define TEXTURE_UPSCALE_SELECTOR MENUACTION_CFO_SELECT, "FEM_TXU", { new CCFOSelect((int8*)&gPS5TextureUpscale, "Graphics", "TextureUpscale", textureUpscaleOpts, ARRAY_SIZE(textureUpscaleOpts), false, TextureUpscaleAfterChange) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define TEXTURE_UPSCALE_SELECTOR
+#endif
+
 #ifdef CUTSCENE_BORDERS_SWITCH
 	#define CUTSCENE_BORDERS_TOGGLE MENUACTION_CFO_SELECT, "FEM_CSB", { new CCFOSelect((int8 *)&FrontEndMenuManager.m_PrefsCutsceneBorders, "Display", "CutsceneBorders", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
 #else
@@ -105,12 +111,25 @@
 const char *filterNames[] = { "FEM_NON", "FEM_SIM", "FEM_NRM", "FEM_MOB" };
 const char *off_on[] = { "FEM_OFF", "FEM_ON" };
 
+#ifdef REVC_PS5_TITLE
+namespace rw { namespace gl3 { extern int32 ps5TextureScale; } }
+int8 gPS5TextureUpscale;	// 0: off, 1: 2x, 2: 3x
+const char *textureUpscaleOpts[] = { "FEM_OFF", "FEM_T2X", "FEM_T3X" };
+void TextureUpscaleAfterChange(int8 before, int8 after) {
+	rw::gl3::ps5TextureScale = Clamp(after, 0, 2) + 1;
+}
+#endif
+
 void RestoreDefGraphics(int8 action) {
 	if (action != FEOPTION_ACTION_SELECT)
 		return;
 
 	#ifdef PS2_ALPHA_TEST
 		gPS2alphaTest = false;
+	#endif
+	#ifdef REVC_PS5_TITLE
+		gPS5TextureUpscale = 0;
+		TextureUpscaleAfterChange(0, 0);
 	#endif
 	#ifdef MULTISAMPLING
 		FrontEndMenuManager.m_nPrefsMSAALevel = FrontEndMenuManager.m_nDisplayMSAALevel = 0;
@@ -446,6 +465,7 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_SCREENRES,	"FED_RES", {nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 		VIDEOMODE_SELECTOR
 		MULTISAMPLING_SELECTOR
+		TEXTURE_UPSCALE_SELECTOR
 		ISLAND_LOADING_SELECTOR
 		DUALPASS_SELECTOR
 		CUTSCENE_BORDERS_TOGGLE
@@ -778,6 +798,7 @@ CMenuScreenCustom aScreens[] = {
 #endif
 		MENUACTION_FRAMELIMIT,	"FEM_FRM", { nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		MULTISAMPLING_SELECTOR
+		TEXTURE_UPSCALE_SELECTOR
 		ISLAND_LOADING_SELECTOR
 		DUALPASS_SELECTOR
 #ifdef EXTENDED_COLOURFILTER

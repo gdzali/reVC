@@ -294,7 +294,8 @@ LogServer(void *)
 // Remote testing only (started when revc_autostart.txt is in the title
 // folder): each connection to TCP 9031 gets the next frame as a PPM picture.
 volatile int ps5ShotState; // 0 idle, 1 wanted, 2 taken
-unsigned char ps5ShotPixels[1920 * 1080 * 4];
+unsigned char ps5ShotPixels[3840 * 2160 * 4];
+int ps5ShotWidth, ps5ShotHeight;
 
 static void *
 ShotServer(void *)
@@ -323,16 +324,18 @@ ShotServer(void *)
 		for(int i = 0; i < 500 && ps5ShotState != 2; i++)
 			usleep(10000);
 		if(ps5ShotState == 2){
-			// half size; GL rows come bottom first
-			static unsigned char rgb[960 * 540 * 3];
+			// full size; GL rows come bottom first
+			static unsigned char rgb[3840 * 2160 * 3];
 			unsigned char *o = rgb;
-			for(int y = 539; y >= 0; y--)
-				for(int x = 0; x < 960; x++, o += 3)
-					memcpy(o, &ps5ShotPixels[(y * 2 * 1920 + x * 2) * 4], 3);
-			const char *head = "P6\n960 540\n255\n";
+			for(int y = ps5ShotHeight - 1; y >= 0; y--)
+				for(int x = 0; x < ps5ShotWidth; x++, o += 3)
+					memcpy(o, &ps5ShotPixels[(y * ps5ShotWidth + x) * 4], 3);
+			char head[40];
+			snprintf(head, sizeof(head), "P6\n%d %d\n255\n", ps5ShotWidth, ps5ShotHeight);
 			send(c, head, strlen(head), 0);
-			for(size_t sent = 0; sent < sizeof(rgb); ){
-				ssize_t n = send(c, rgb + sent, sizeof(rgb) - sent, 0);
+			size_t total = o - rgb;
+			for(size_t sent = 0; sent < total; ){
+				ssize_t n = send(c, rgb + sent, total - sent, 0);
 				if(n <= 0)
 					break;
 				sent += n;

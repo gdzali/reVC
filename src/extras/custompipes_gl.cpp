@@ -501,13 +501,18 @@ rimRenderCB(rw::Atomic *atomic, rw::gl3::InstanceDataHeader *header)
 }
 // Fills the picture the shot server (skel/sdl2/ps5.cpp) asked for.
 extern volatile int ps5ShotState;
-extern unsigned char ps5ShotPixels[1920 * 1080 * 4];
+extern unsigned char ps5ShotPixels[3840 * 2160 * 4];
+extern int ps5ShotWidth, ps5ShotHeight;
 void
 PS5_TakeShot(void)
 {
 	if(ps5ShotState != 1)
 		return;
-	glReadPixels(0, 0, 1920, 1080, GL_RGBA, GL_UNSIGNED_BYTE, ps5ShotPixels);
+	ps5ShotWidth = RsGlobal.maximumWidth;
+	ps5ShotHeight = RsGlobal.maximumHeight;
+	if(ps5ShotWidth > 3840 || ps5ShotHeight > 2160)
+		return;
+	glReadPixels(0, 0, ps5ShotWidth, ps5ShotHeight, GL_RGBA, GL_UNSIGNED_BYTE, ps5ShotPixels);
 	ps5ShotState = 2;
 }
 namespace CustomPipes {

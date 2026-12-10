@@ -8,6 +8,9 @@
 #include "Messages.h"
 #include "Text.h"
 #include "Timer.h"
+#ifdef REVC_PS5_TITLE
+#include "Font.h"
+#endif
 
 wchar WideErrorString[25];
 
@@ -132,6 +135,16 @@ wchar*
 CText::Get(const char *key)
 {
 	uint8 result = false;
+#ifdef REVC_PS5_TITLE
+	// not in any GXT file
+	static const char *extra[][2] = { {"FEM_TXU", "TEXTURE UPSCALING"}, {"FEM_T2X", "2X"}, {"FEM_T3X", "3X"} };
+	for(int i = 0; i < ARRAY_SIZE(extra); i++)
+		if(strcmp(key, extra[i][0]) == 0){
+			static wchar text[ARRAY_SIZE(extra)][32];
+			AsciiToUnicode(extra[i][1], text[i]);
+			return text[i];
+		}
+#endif
 #if defined (FIX_BUGS) || defined(FIX_BUGS_64)
 	wchar *outstr = keyArray.Search(key, data.chars, &result);
 #else

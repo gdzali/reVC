@@ -1,8 +1,8 @@
 diff --git a/src/gl/gl3device.cpp b/src/gl/gl3device.cpp
-index 6a4c8dd..2bd9675 100644
+index 6a4c8dd..440e514 100644
 --- a/src/gl/gl3device.cpp
 +++ b/src/gl/gl3device.cpp
-@@ -16,6 +16,22 @@
+@@ -16,6 +16,23 @@
  #include "rwgl3shader.h"
  #include "rwgl3impl.h"
  
@@ -14,6 +14,7 @@ index 6a4c8dd..2bd9675 100644
 +#include <EGL/egl.h>
 +#include <EGL/eglext.h>
 +#include <ps5_opengl_display.h>
++#include <ps5_opengl_display_modes.h>
 +static EGLDisplay ps5EglDisplay = EGL_NO_DISPLAY;
 +static EGLSurface ps5EglSurface = EGL_NO_SURFACE;
 +static EGLContext ps5EglContext = EGL_NO_CONTEXT;
@@ -25,7 +26,7 @@ index 6a4c8dd..2bd9675 100644
  #define PLUGIN_ID 0
  
  namespace rw {
-@@ -77,6 +93,7 @@ const char *shaderDecl120 =
+@@ -77,6 +94,7 @@ const char *shaderDecl120 =
  "#define FRAGCOLOR(c) (gl_FragColor = c)\n";
  const char *shaderDecl330 =
  "#version 330\n"
@@ -33,7 +34,7 @@ index 6a4c8dd..2bd9675 100644
  "#define VSIN(index) layout(location = index) in\n"
  "#define VSOUT out\n"
  "#define FSIN in\n"
-@@ -489,11 +506,23 @@ bindTexture(uint32 texid)
+@@ -489,15 +507,292 @@ bindTexture(uint32 texid)
  	return prev;
  }
  
@@ -57,7 +58,300 @@ index 6a4c8dd..2bd9675 100644
  		currentFramebuffer = fbo;
  	}
  }
-@@ -1244,7 +1273,10 @@ getFramebufferRect(Raster *frameBuffer)
+ 
++#ifdef LIBRW_PS5_EGL
++void evictRaster(Raster *raster);
++
++// --- texture upscaling -----------------------------------------------------
++// Textures are redrawn at 2x or 3x by an edge-adaptive filter on the GPU the
++// first time they are used, a few per frame. The original stays in texid (for
++// locking and streaming); hdTex is what gets drawn.
++int32 ps5TextureScale = 1;
++static Raster *ps5HdQueue[2048];
++static int32 ps5HdQueued;
++static uint32 ps5HdCount;
++static uint64 ps5HdTotal;
++static GLuint ps5HdFbo, ps5HdProg;
++static GLint ps5HdLocSize, ps5HdLocInv, ps5HdLocWrap;
++#define PS5_HD_MAX_TOTAL (1536ull << 20)
++#define PS5_HD_PER_FRAME 12
++
++// The texture to draw for a raster; queues it if its upscaled copy is missing
++// or was made for another setting.
++static uint32
++ps5DrawTexture(Raster *raster, Gl3Raster *natras)
++{
++	if(natras->hdScale != ps5TextureScale && !natras->hdQueued &&
++	   (ps5TextureScale > 1 || natras->hdTex) &&
++	   (raster->type == Raster::TEXTURE || raster->type == Raster::NORMAL) &&
++	   ps5HdQueued < (int32)nelem(ps5HdQueue)){
++		natras->hdQueued = true;
++		ps5HdQueue[ps5HdQueued++] = raster;
++	}
++	return natras->hdTex ? natras->hdTex : natras->texid;
++}
++
++static void
++ps5CopyTexParams(GLuint from, GLuint to)
++{
++	static const GLenum names[] = { GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER,
++		GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T };
++	GLint v[nelem(names)];
++	GLfloat aniso = 1.0f;
++	glBindTexture(GL_TEXTURE_2D, from);
++	for(uint32 i = 0; i < nelem(names); i++)
++		glGetTexParameteriv(GL_TEXTURE_2D, names[i], &v[i]);
++	glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, &aniso);
++	glBindTexture(GL_TEXTURE_2D, to);
++	for(uint32 i = 0; i < nelem(names); i++)
++		glTexParameteri(GL_TEXTURE_2D, names[i], v[i]);
++	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso < 1.0f ? 1.0f : aniso);
++}
++
++// The raster goes away or its contents change.
++void
++ps5ForgetHd(Raster *raster)
++{
++	Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
++	if(natras->hdQueued){
++		for(int32 i = 0; i < ps5HdQueued; i++)
++			if(ps5HdQueue[i] == raster){
++				ps5HdQueue[i] = ps5HdQueue[--ps5HdQueued];
++				break;
++			}
++		natras->hdQueued = false;
++	}
++	if(natras->hdTex){
++		evictRaster(raster);
++		setActiveTexture(0);
++		ps5CopyTexParams(natras->hdTex, natras->texid);
++		glBindTexture(GL_TEXTURE_2D, boundTexture[0]);
++		glDeleteTextures(1, &natras->hdTex);
++		ps5HdTotal -= natras->hdBytes;
++		ps5HdCount--;
++		natras->hdTex = 0;
++		natras->hdBytes = 0;
++	}
++	natras->hdScale = 0;
++}
++
++// Called by ps5Present with its render state (no blending, depth, scissor)
++// and the attribute-less vertex array bound, texture unit 0 active.
++static void
++ps5UpscaleOne(Raster *raster)
++{
++	Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
++	int32 scale = ps5TextureScale;
++	int32 w = raster->width, h = raster->height;
++	GLuint oldHd = natras->hdTex;
++	GLuint hd = 0;
++	uint32 bytes = 0;
++	natras->hdScale = scale;
++
++	if(scale > 1 && w >= 4 && h >= 4 && w*h <= 1024*1024 && w*scale <= 4096 && h*scale <= 4096 &&
++	   ps5HdTotal < PS5_HD_MAX_TOTAL){
++		int32 dw = w*scale, dh = h*scale;
++		bool mips = natras->autogenMipmap || natras->numLevels > 1;
++		GLint wrap[2] = { GL_REPEAT, GL_REPEAT };
++		while(glGetError() != GL_NO_ERROR);
++
++		glGenTextures(1, &hd);
++		ps5CopyTexParams(oldHd ? oldHd : natras->texid, hd);
++		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, &wrap[0]);
++		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, &wrap[1]);
++		if(!mips)
++			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
++		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, dw, dh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil);
++		glBindFramebuffer(GL_FRAMEBUFFER, ps5HdFbo);
++		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hd, 0);
++		bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
++		if(ok){
++			glViewport(0, 0, dw, dh);
++			glUseProgram(ps5HdProg);
++			glUniform2i(ps5HdLocSize, w, h);
++			glUniform1f(ps5HdLocInv, 1.0f/scale);
++			glUniform2i(ps5HdLocWrap, wrap[0] == GL_REPEAT, wrap[1] == GL_REPEAT);
++			glBindTexture(GL_TEXTURE_2D, natras->texid);
++			glDrawArrays(GL_TRIANGLES, 0, 3);
++			if(mips){
++				glBindTexture(GL_TEXTURE_2D, hd);
++				glGenerateMipmap(GL_TEXTURE_2D);
++			}
++		}
++		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
++		GLenum err = glGetError();
++		if(!ok || err != GL_NO_ERROR){
++			static int32 told;
++			if(told++ < 5)
++				printf("[librw-ps5] upscaling %dx%d failed: 0x%04x\n", w, h, (unsigned)err);
++			glDeleteTextures(1, &hd);
++			hd = 0;
++		}else
++			bytes = dw*dh*4 + (mips ? dw*dh*4/3 : 0);
++	}
++	if(hd == 0 && oldHd)
++		ps5CopyTexParams(oldHd, natras->texid);
++
++	// stages that have this raster set keep drawing with the right texture
++	GLuint before = oldHd ? oldHd : natras->texid, after = hd ? hd : natras->texid;
++	for(int32 i = 0; i < MAXNUMSTAGES; i++)
++		if(boundTexture[i] == before){
++			setActiveTexture(i);
++			boundTexture[i] = after;
++			glBindTexture(GL_TEXTURE_2D, after);
++		}
++	setActiveTexture(0);
++
++	if(oldHd){
++		glDeleteTextures(1, &oldHd);
++		ps5HdTotal -= natras->hdBytes;
++		ps5HdCount--;
++	}
++	if(hd){
++		ps5HdTotal += bytes;
++		ps5HdCount++;
++	}
++	natras->hdTex = hd;
++	natras->hdBytes = bytes;
++}
++
++static void
++ps5UpscaleQueued(void)
++{
++	static uint32 told;
++	for(int32 n = 0; n < PS5_HD_PER_FRAME && ps5HdQueued > 0; n++){
++		Raster *raster = ps5HdQueue[--ps5HdQueued];
++		Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
++		natras->hdQueued = false;
++		ps5UpscaleOne(raster);
++	}
++	if(ps5HdCount/100 != told){
++		told = ps5HdCount/100;
++		printf("[librw-ps5] %u textures at %dx, %u MiB, %d waiting\n", ps5HdCount, ps5TextureScale,
++			(uint32)(ps5HdTotal >> 20), ps5HdQueued);
++	}
++}
++
++static GLuint ps5PresentShader(GLenum type, const char *src);
++
++static void
++ps5CreateUpscaler(const char *vsrc)
++{
++	// Edge-adaptive Lanczos after AMD FidelityFX FSR 1 (EASU): the kernel is
++	// stretched along the local edge and narrowed across it. Alpha-weighted, so
++	// cut-out textures get no dark borders.
++	GLuint vs = ps5PresentShader(GL_VERTEX_SHADER, vsrc);
++	GLuint fs = ps5PresentShader(GL_FRAGMENT_SHADER,
++		"#version 330\n"
++		"uniform sampler2D tex0;\n"
++		"uniform ivec2 u_size;\n"
++		"uniform float u_inv;\n"
++		"uniform ivec2 u_wrap;\n"
++		"out vec4 fragColor;\n"
++		"vec4 fetch(ivec2 p) {\n"
++		"	ivec2 r = ((p % u_size) + u_size) % u_size;\n"
++		"	ivec2 c = clamp(p, ivec2(0), u_size - 1);\n"
++		"	return texelFetch(tex0, ivec2(u_wrap.x != 0 ? r.x : c.x, u_wrap.y != 0 ? r.y : c.y), 0);\n"
++		"}\n"
++		"void main(void) {\n"
++		"	vec2 pos = gl_FragCoord.xy*u_inv - 0.5;\n"
++		"	vec2 base = floor(pos);\n"
++		"	vec2 f = pos - base;\n"
++		"	vec4 c[16];\n"
++		"	float l[16];\n"
++		"	for(int i = 0; i < 16; i++) {\n"
++		"		c[i] = fetch(ivec2(base) + ivec2(i%4 - 1, i/4 - 1));\n"
++		"		l[i] = dot(c[i].rgb, vec3(0.299, 0.587, 0.114)) + c[i].a;\n"
++		"	}\n"
++		"	vec3 J = vec3(0.0);\n"
++		"	for(int y = 1; y < 3; y++)\n"
++		"		for(int x = 1; x < 3; x++) {\n"
++		"			int i = y*4 + x;\n"
++		"			vec2 g = vec2(l[i+1] - l[i-1], l[i+4] - l[i-4]);\n"
++		"			float w = (x == 1 ? 1.0 - f.x : f.x)*(y == 1 ? 1.0 - f.y : f.y);\n"
++		"			J += w*vec3(g.x*g.x, g.x*g.y, g.y*g.y);\n"
++		"		}\n"
++		"	float d = sqrt((J.x - J.z)*(J.x - J.z) + 4.0*J.y*J.y);\n"
++		"	float coh = d/(J.x + J.z + 0.002);\n"
++		"	vec2 n = vec2(J.x - J.z + d, 2.0*J.y);\n"
++		"	n = dot(n, n) < 1e-9 ? (J.x >= J.z ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) : normalize(n);\n"
++		"	float len = coh*coh;\n"
++		"	vec2 k = vec2(1.0 + 0.3*len, 1.0 - 0.5*len);\n"
++		"	float lob = 0.5 - 0.29*len;\n"
++		"	float clp = 1.0/lob;\n"
++		"	vec4 sum = vec4(0.0);\n"
++		"	vec3 plain = vec3(0.0);\n"
++		"	float ws = 0.0;\n"
++		"	for(int i = 0; i < 16; i++) {\n"
++		"		vec2 o = vec2(i%4 - 1, i/4 - 1) - f;\n"
++		"		vec2 v = vec2(dot(o, n), dot(o, vec2(-n.y, n.x)))*k;\n"
++		"		float d2 = min(dot(v, v), clp);\n"
++		"		float b = 0.4*d2 - 1.0;\n"
++		"		float a = lob*d2 - 1.0;\n"
++		"		float w = (1.5625*b*b - 0.5625)*a*a;\n"
++		"		sum += w*vec4(c[i].rgb*c[i].a, c[i].a);\n"
++		"		plain += w*c[i].rgb;\n"
++		"		ws += w;\n"
++		"	}\n"
++		"	sum /= ws;\n"
++		"	plain /= ws;\n"
++		"	vec4 lo = min(min(c[5], c[6]), min(c[9], c[10]));\n"
++		"	vec4 hi = max(max(c[5], c[6]), max(c[9], c[10]));\n"
++		"	vec3 rgb = sum.a > 0.02 ? sum.rgb/sum.a : plain;\n"
++		"	fragColor = clamp(vec4(rgb, sum.a), lo, hi);\n"
++		"}\n");
++	GLint ok = 0;
++	ps5HdProg = glCreateProgram();
++	glAttachShader(ps5HdProg, vs);
++	glAttachShader(ps5HdProg, fs);
++	glLinkProgram(ps5HdProg);
++	glGetProgramiv(ps5HdProg, GL_LINK_STATUS, &ok);
++	glDeleteShader(vs);
++	glDeleteShader(fs);
++	glUseProgram(ps5HdProg);
++	glUniform1i(glGetUniformLocation(ps5HdProg, "tex0"), 0);
++	ps5HdLocSize = glGetUniformLocation(ps5HdProg, "u_size");
++	ps5HdLocInv = glGetUniformLocation(ps5HdProg, "u_inv");
++	ps5HdLocWrap = glGetUniformLocation(ps5HdProg, "u_wrap");
++	glUseProgram(0);
++	glGenFramebuffers(1, &ps5HdFbo);
++	ps5HdQueued = 0;
++	ps5HdCount = 0;
++	ps5HdTotal = 0;
++	printf("[librw-ps5] texture upscaler %s\n", ok ? "ok" : "FAILED");
++	if(!ok)
++		ps5TextureScale = 1;
++}
++#endif
++
+ static GLint filterConvMap_NoMIP[] = {
+ 	0, GL_NEAREST, GL_LINEAR,
+ 	   GL_NEAREST, GL_LINEAR,
+@@ -586,7 +881,11 @@ setRasterStageOnly(uint32 stage, Raster *raster)
+ 		if(raster){
+ 			assert(raster->platform == PLATFORM_GL3);
+ 			Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
++#ifdef LIBRW_PS5_EGL
++			bindTexture(ps5DrawTexture(raster, natras));
++#else
+ 			bindTexture(natras->texid);
++#endif
+ 
+ 			rwStateCache.texstage[stage].filter = (rw::Texture::FilterMode)natras->filterMode;
+ 			rwStateCache.texstage[stage].addressingU = (rw::Texture::Addressing)natras->addressU;
+@@ -620,7 +919,11 @@ setRasterStage(uint32 stage, Raster *raster)
+ 		if(raster){
+ 			assert(raster->platform == PLATFORM_GL3);
+ 			Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
++#ifdef LIBRW_PS5_EGL
++			bindTexture(ps5DrawTexture(raster, natras));
++#else
+ 			bindTexture(natras->texid);
++#endif
+ 			uint32 filter = rwStateCache.texstage[stage].filter;
+ 			uint32 addrU = rwStateCache.texstage[stage].addressingU;
+ 			uint32 addrV = rwStateCache.texstage[stage].addressingV;
+@@ -1244,7 +1547,10 @@ getFramebufferRect(Raster *frameBuffer)
  	Rect r;
  	Raster *fb = frameBuffer->parent;
  	if(fb->type == Raster::CAMERA){
@@ -69,7 +363,7 @@ index 6a4c8dd..2bd9675 100644
  		SDL_GetWindowSize(glGlobals.window, &r.w, &r.h);
  #else
  		glfwGetFramebufferSize(glGlobals.window, &r.w, &r.h);
-@@ -1400,13 +1432,114 @@ clearCamera(Camera *cam, RGBA *col, uint32 mode)
+@@ -1400,13 +1706,118 @@ clearCamera(Camera *cam, RGBA *col, uint32 mode)
  		glDisable(GL_SCISSOR_TEST);
  }
  
@@ -107,12 +401,13 @@ index 6a4c8dd..2bd9675 100644
 +	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, ps5SceneDepth);
 +	GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
 +
-+	GLuint vs = ps5PresentShader(GL_VERTEX_SHADER,
++	static const char *vsrc =
 +		"#version 330\n"
 +		"void main(void) {\n"
 +		"	vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
 +		"	gl_Position = vec4(p, 0.0, 1.0);\n"
-+		"}\n");
++		"}\n";
++	GLuint vs = ps5PresentShader(GL_VERTEX_SHADER, vsrc);
 +	GLuint fs = ps5PresentShader(GL_FRAGMENT_SHADER,
 +		"#version 330\n"
 +		"uniform sampler2D tex0;\n"
@@ -130,6 +425,7 @@ index 6a4c8dd..2bd9675 100644
 +	glUniform1i(glGetUniformLocation(ps5PresentProg, "tex0"), 0);
 +	glUseProgram(0);
 +	glGenVertexArrays(1, &ps5PresentVao);
++	ps5CreateUpscaler(vsrc);
 +	printf("[librw-ps5] scene texture %dx%d: framebuffer status 0x%04x, present program %s\n",
 +		ps5EglWidth, ps5EglHeight, (unsigned)status, ok ? "ok" : "FAILED");
 +}
@@ -155,6 +451,8 @@ index 6a4c8dd..2bd9675 100644
 +	glBindVertexArray(ps5PresentVao);
 +	glDrawArrays(GL_TRIANGLES, 0, 3);
 +	eglSwapBuffers(ps5EglDisplay, ps5EglSurface);
++
++	ps5UpscaleQueued();
 +
 +	glBindFramebuffer(GL_FRAMEBUFFER, currentFramebuffer ? currentFramebuffer : ps5SceneFbo);
 +	glBindVertexArray(vao);
@@ -185,34 +483,34 @@ index 6a4c8dd..2bd9675 100644
  	if(flags & Raster::FLIPWAITVSYNCH)
  		SDL_GL_SetSwapInterval(1);
  	else
-@@ -1507,6 +1640,26 @@ openSDL2(EngineOpenParams *openparams)
+@@ -1507,6 +1918,26 @@ openSDL2(EngineOpenParams *openparams)
  
  	memset(&gl3Caps, 0, sizeof(gl3Caps));
  
 +#ifdef LIBRW_PS5_EGL
-+	// One fixed output mode; the PS5 scales it to whatever the TV accepts.
++	// The driver's three sizes; the PS5 scales them to whatever the TV accepts.
++	static const int sizes[][2] = { {1920, 1080}, {1920, 1080}, {2560, 1440}, {3840, 2160} };
 +	glGlobals.currentDisplay = 0;
 +	glGlobals.numDisplays = 1;
 +	rwFree(glGlobals.modes);
-+	glGlobals.modes = rwNewT(DisplayMode, 2, ID_DRIVER | MEMDUR_EVENT);
-+	memset(glGlobals.modes, 0, 2*sizeof(DisplayMode));
-+	for(int i = 0; i < 2; i++){
++	glGlobals.modes = rwNewT(DisplayMode, 4, ID_DRIVER | MEMDUR_EVENT);
++	memset(glGlobals.modes, 0, 4*sizeof(DisplayMode));
++	for(int i = 0; i < 4; i++){
 +		glGlobals.modes[i].mode.format = SDL_PIXELFORMAT_RGBA8888;
-+		glGlobals.modes[i].mode.w = PS5_OPENGL_NATIVE_WIDTH;
-+		glGlobals.modes[i].mode.h = PS5_OPENGL_NATIVE_HEIGHT;
++		glGlobals.modes[i].mode.w = sizes[i][0];
++		glGlobals.modes[i].mode.h = sizes[i][1];
 +		glGlobals.modes[i].mode.refresh_rate = PS5_OPENGL_NATIVE_FPS;
 +		glGlobals.modes[i].depth = 32;
++		glGlobals.modes[i].flags = i ? VIDEOMODEEXCLUSIVE : 0;
 +	}
-+	glGlobals.modes[0].flags = 0;
-+	glGlobals.modes[1].flags = VIDEOMODEEXCLUSIVE;
-+	glGlobals.numModes = 2;
++	glGlobals.numModes = 4;
 +	return 1;
 +#endif
 +
  	/* Init SDL */
  	if(SDL_InitSubSystem(SDL_INIT_VIDEO)){
  		RWERROR((ERR_GENERAL, SDL_GetError()));
-@@ -1524,6 +1677,9 @@ openSDL2(EngineOpenParams *openparams)
+@@ -1524,6 +1955,9 @@ openSDL2(EngineOpenParams *openparams)
  static int
  closeSDL2(void)
  {
@@ -222,7 +520,7 @@ index 6a4c8dd..2bd9675 100644
  	SDL_QuitSubSystem(SDL_INIT_VIDEO);
  	return 1;
  }
-@@ -1539,9 +1695,86 @@ static struct {
+@@ -1539,9 +1973,93 @@ static struct {
  	{ 0, 0, 0 },
  };
  
@@ -257,6 +555,13 @@ index 6a4c8dd..2bd9675 100644
 +
 +	ps5EglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
 +	if(ps5EglDisplay == EGL_NO_DISPLAY){ ps5EglError("eglGetDisplay"); return 0; }
++	{
++		// only possible before eglInitialize; on failure the old size stays
++		DisplayMode *mode = &glGlobals.modes[glGlobals.currentMode];
++		if(!eglSetDisplayModePS5(ps5EglDisplay, mode->mode.w, mode->mode.h))
++			printf("[librw-ps5] eglSetDisplayModePS5 %dx%d failed: 0x%04x\n", mode->mode.w, mode->mode.h,
++				(unsigned)eglGetError());
++	}
 +	if(!eglInitialize(ps5EglDisplay, &major, &minor)){ ps5EglError("eglInitialize"); return 0; }
 +	if(!eglBindAPI(EGL_OPENGL_API)){ ps5EglError("eglBindAPI"); return 0; }
 +	if(!eglChooseConfig(ps5EglDisplay, configAttribs, &config, 1, &count) || count != 1){
@@ -274,8 +579,8 @@ index 6a4c8dd..2bd9675 100644
 +	}
 +	eglQuerySurface(ps5EglDisplay, ps5EglSurface, EGL_WIDTH, &ps5EglWidth);
 +	eglQuerySurface(ps5EglDisplay, ps5EglSurface, EGL_HEIGHT, &ps5EglHeight);
-+	if(eglSwapInterval(ps5EglDisplay, 1))
-+		ps5EglSwapInterval = 1;
++	ps5EglSwapInterval = eglSwapInterval(ps5EglDisplay, 1) ? 1 : -1;
++	currentFramebuffer = 0;
 +	printf("[librw-ps5] EGL %d.%d, surface %dx%d\n", major, minor, ps5EglWidth, ps5EglHeight);
 +
 +	gl3Caps.gles = false;
@@ -309,7 +614,7 @@ index 6a4c8dd..2bd9675 100644
  	SDL_Window *win;
  	SDL_GLContext ctx;
  	DisplayMode *mode;
-@@ -1599,6 +1832,18 @@ startSDL2(void)
+@@ -1599,6 +2117,18 @@ startSDL2(void)
  static int
  stopSDL2(void)
  {
@@ -328,7 +633,7 @@ index 6a4c8dd..2bd9675 100644
  	SDL_GL_DeleteContext(glGlobals.glcontext);
  	SDL_DestroyWindow(glGlobals.window);
  	return 1;
-@@ -1841,6 +2086,9 @@ initOpenGL(void)
+@@ -1841,6 +2371,9 @@ initOpenGL(void)
  	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1,
  	             0, GL_RGBA, GL_UNSIGNED_BYTE, &whitepixel);
  
@@ -338,7 +643,7 @@ index 6a4c8dd..2bd9675 100644
  	resetRenderState();
  
  	glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAnisotropy);
-@@ -1951,13 +2199,21 @@ deviceSystemSDL2(DeviceReq req, void *arg, int32 n)
+@@ -1951,13 +2484,21 @@ deviceSystemSDL2(DeviceReq req, void *arg, int32 n)
  		return glGlobals.currentDisplay;
  
  	case DEVICESETSUBSYSTEM:
@@ -361,7 +666,7 @@ index 6a4c8dd..2bd9675 100644
  			return 0;
  		strncpy(((SubSystemInfo*)arg)->name, display_name, sizeof(SubSystemInfo::name));
 diff --git a/src/gl/gl3raster.cpp b/src/gl/gl3raster.cpp
-index b7c3941..11e792d 100644
+index b7c3941..5167e49 100644
 --- a/src/gl/gl3raster.cpp
 +++ b/src/gl/gl3raster.cpp
 @@ -179,6 +179,15 @@ rasterCreateCameraTexture(Raster *raster)
@@ -392,6 +697,52 @@ index b7c3941..11e792d 100644
  	glTexImage2D(GL_TEXTURE_2D, 0, natras->internalFormat,
  	             raster->width, raster->height,
  	             0, natras->format, natras->type, nil);
+@@ -538,6 +552,9 @@ rasterUnlock(Raster *raster, int32 level)
+ 	case Raster::TEXTURE:
+ 	case Raster::CAMERATEXTURE:
+ 		if(raster->privateFlags & Raster::LOCKWRITE){
++#ifdef LIBRW_PS5_EGL
++			ps5ForgetHd(raster);	// new contents: upscale again
++#endif
+ 			uint32 prev = bindTexture(natras->texid);
+ 			if(natras->isCompressed){
+ 				glCompressedTexImage2D(GL_TEXTURE_2D, level, natras->internalFormat,
+@@ -815,6 +832,12 @@ createNativeRaster(void *object, int32 offset, int32)
+ 	ras->fbo = 0;
+ 	ras->fboMate = nil;
+ 	ras->backingStore = nil;
++#ifdef LIBRW_PS5_EGL
++	ras->hdTex = 0;
++	ras->hdBytes = 0;
++	ras->hdScale = 0;
++	ras->hdQueued = false;
++#endif
+ 	return object;
+ }
+ 
+@@ -827,6 +850,9 @@ destroyNativeRaster(void *object, int32 offset, int32)
+ 	Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, object, offset);
+ #ifdef RW_OPENGL
+ 	evictRaster(raster);
++#ifdef LIBRW_PS5_EGL
++	ps5ForgetHd(raster);
++#endif
+ 	switch(raster->type){
+ 	case Raster::NORMAL:
+ 	case Raster::TEXTURE:
+@@ -886,6 +912,12 @@ copyNativeRaster(void *dst, void *, int32 offset, int32)
+ 	d->fbo = 0;
+ 	d->fboMate = nil;
+ 	d->backingStore = nil;
++#ifdef LIBRW_PS5_EGL
++	d->hdTex = 0;
++	d->hdBytes = 0;
++	d->hdScale = 0;
++	d->hdQueued = false;
++#endif
+ 	return dst;
+ }
+ 
 diff --git a/src/gl/gl3skin.cpp b/src/gl/gl3skin.cpp
 index 6b69bbd..64013ac 100644
 --- a/src/gl/gl3skin.cpp
@@ -421,6 +772,34 @@ index 6b69bbd..64013ac 100644
  
  	Driver::registerPlugin(PLATFORM_GL3, 0, ID_SKIN,
  	                       skinOpen, skinClose);
+diff --git a/src/gl/rwgl3.h b/src/gl/rwgl3.h
+index 3275679..dd79b01 100644
+--- a/src/gl/rwgl3.h
++++ b/src/gl/rwgl3.h
+@@ -268,6 +268,12 @@ struct Gl3Raster
+ 	uint32 fbo;		// used for camera texture only!
+ 	Raster *fboMate;	// color or zbuffer raster mate of this one
+ 	RasterLevels *backingStore;	// if we can't read back GPU memory but have to
++#ifdef LIBRW_PS5_EGL
++	uint32 hdTex;		// upscaled copy that is drawn instead of texid
++	uint32 hdBytes;
++	uint8 hdScale;		// what hdTex was made for; 0: not looked at yet
++	bool hdQueued;
++#endif
+ };
+ 
+ struct Gl3Caps
+@@ -283,6 +289,10 @@ extern Gl3Caps gl3Caps;
+ // In most cases that's not an issue, but when it is,
+ // this has to be set before the texture is filled:
+ extern bool32 needToReadBackTextures;
++#ifdef LIBRW_PS5_EGL
++extern int32 ps5TextureScale;	// 1, 2 or 3: upscale textures on the GPU
++void ps5ForgetHd(Raster *raster);
++#endif
+ 
+ void allocateDXT(Raster *raster, int32 dxt, int32 numLevels, bool32 hasAlpha);
+ 
 diff --git a/src/gl/shaders/skin.vert b/src/gl/shaders/skin.vert
 index 7408542..4eef2b7 100644
 --- a/src/gl/shaders/skin.vert

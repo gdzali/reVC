@@ -640,6 +640,15 @@ bool LoadINISettings()
 	}
 #endif
 
+#ifdef REVC_PS5_TITLE
+	{
+		extern int8 gPS5TextureUpscale;
+		extern void TextureUpscaleAfterChange(int8, int8);
+		gPS5TextureUpscale = Clamp(gPS5TextureUpscale, 0, 2);
+		TextureUpscaleAfterChange(0, gPS5TextureUpscale);
+	}
+#endif
+
 	// Fetched in above block, but needs evaluation
 #ifdef PED_CAR_DENSITY_SLIDERS
 	CPopulation::MaxNumberOfPedsInUse = DEFAULT_MAX_NUMBER_OF_PEDS * CIniFile::PedNumberMultiplier;

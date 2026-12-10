@@ -599,7 +599,7 @@ psSelectDevice()
            FrontEndMenuManager.m_nPrefsDepth == 0){
             // Defaults if nothing specified
 #ifdef REVC_PS5_TITLE
-            // No SDL video in the title: EGL always draws 1920x1080.
+            // No SDL video in the title; 1440p and 4K are in the menu.
             FrontEndMenuManager.m_nPrefsWidth = 1920;
             FrontEndMenuManager.m_nPrefsHeight = 1080;
 #else
@@ -1807,6 +1807,24 @@ extern volatile int ps5Frames, ps5JoyId;
                             if(autoStart == -1){
                                 FILE *f = fopen("/app0/revc_autostart.txt", "r");
                                 autoStart = f ? 300 : 0;
+                                // optional contents: width height texture-scale
+                                int tw = 0, th = 0, ts = 0;
+                                if(f && fscanf(f, "%d %d %d", &tw, &th, &ts) == 3){
+                                    extern void TextureUpscaleAfterChange(int8, int8);
+                                    TextureUpscaleAfterChange(0, ts - 1);
+                                    for(int i = 0; i < RwEngineGetNumVideoModes(); i++){
+                                        RwVideoMode tvm;
+                                        RwEngineGetVideoModeInfo(&tvm, i);
+                                        if((tvm.flags & rwVIDEOMODEEXCLUSIVE) && tvm.width == tw && tvm.height == th &&
+                                           i != FrontEndMenuManager.m_nPrefsVideoMode){
+                                            printf("autostart: switching to %dx%d\n", tw, th);
+                                            FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode = i;
+                                            _psSelectScreenVM(i);
+                                            break;
+                                        }
+                                    }
+                                    printf("autostart: %dx%d, textures %dx\n", RsGlobal.maximumWidth, RsGlobal.maximumHeight, ts);
+                                }
                                 if(f) fclose(f);
                                 printf("autostart: %s\n", f ? "on" : "off");
                                 extern void PS5_StartShotServer(void);
