@@ -141,7 +141,12 @@ CText::Get(const char *key)
 	for(int i = 0; i < ARRAY_SIZE(extra); i++)
 		if(strcmp(key, extra[i][0]) == 0){
 			static wchar text[ARRAY_SIZE(extra)][32];
-			AsciiToUnicode(extra[i][1], text[i]);
+			const char *str = extra[i][1];
+#ifdef MORE_LANGUAGES
+			if(i == 0 && FrontEndMenuManager.m_PrefsLanguage == CMenuManager::LANGUAGE_TURKISH)
+				str = "DOKU NETLESTIRME";
+#endif
+			AsciiToUnicode(str, text[i]);
 			return text[i];
 		}
 #endif

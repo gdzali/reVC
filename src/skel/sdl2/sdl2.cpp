@@ -29,6 +29,7 @@ long _dwOperatingSystemVersion;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "frontendoption.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "MemoryCard.h"
@@ -1810,9 +1811,16 @@ extern volatile int ps5Frames, ps5JoyId;
                                 FILE *f = fopen("/app0/revc_autostart.txt", "r");
                                 autoStart = f ? 300 : 0;
                                 // optional contents: width height texture-scale [seconds
-                                // to show the graphics menu first]
-                                int tw = 0, th = 0, ts = 0, menu = 0;
-                                if(f && fscanf(f, "%d %d %d %d", &tw, &th, &ts, &menu) >= 3){
+                                // to show the graphics menu first [1: pick Turkish]]
+                                int tw = 0, th = 0, ts = 0, menu = 0, tur = 0;
+                                if(f && fscanf(f, "%d %d %d %d %d", &tw, &th, &ts, &menu, &tur) >= 3){
+#ifdef MORE_LANGUAGES
+                                    if(tur){
+                                        extern void LangTurSelect(int8);
+                                        LangTurSelect(FEOPTION_ACTION_SELECT);
+                                    }
+                                    printf("autostart: language %d\n", (int)FrontEndMenuManager.m_PrefsLanguage);
+#endif
                                     extern void TextureUpscaleAfterChange(int8, int8);
                                     TextureUpscaleAfterChange(0, ts - 1);
                                     for(int i = 0; i < RwEngineGetNumVideoModes(); i++){

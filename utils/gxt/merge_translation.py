@@ -9,10 +9,25 @@ Usage: merge_translation.py american.txt translated.gxt out.txt [--lang turkish]
 """
 import argparse
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gxt  # noqa: E402
+
+
+BUTTON = re.compile(r"~k~~[A-Z_]+~")
+
+
+def fix_buttons(english, text):
+    """reVC corrected which button some prompts name (e.g. the vehicle's fire
+    button instead of the one on foot); use its names where the count matches."""
+    names = BUTTON.findall(english)
+    found = BUTTON.findall(text)
+    if len(names) != len(found) or sorted(names) == sorted(found):
+        return text
+    it = iter(names)
+    return BUTTON.sub(lambda m: next(it), text)
 
 
 def main():
@@ -40,7 +55,7 @@ def main():
                 tr = translated.get(table, {}).get(key)
                 if tr is not None:
                     from_tr += 1
-                    text = tr
+                    text = fix_buttons(text, tr)
                 else:
                     missing.append(key if table == "MAIN" else key + ":" + table)
                 label = key if table == "MAIN" else key + ":" + table

@@ -159,5 +159,418 @@ YAYA YOGUNLUGU
 [FEM_CAR]
 ARAC YOGUNLUGU
 
+{ Menu items and help prompts the community translation leaves in English. }
+
+[HELP4_D]
+~h~Hizlanmak ~w~icin sag analog cubugu yukari it.
+
+[HELP5_D]
+Fren yapmak, arac durmussa geri gitmek icin sag analog cubugu geri cek.
+
+[LOADCAR]
+ARAC YUKLENIYOR... (IPTAL ICIN L1)
+
+[TEXTXYZ]
+Koordinatlar dosyaya yaziliyor...
+
+[JUNKY]
+Hurdalik
+
+[SNIPE]
+Keskin nisanci tufegi
+
+[HAMMER]
+Cekic
+
+[FEC_MOV]
+Hareket
+
+[FEC_CAM]
+Kamera modlari
+
+[FEC_PAU]
+Duraklat
+
+[FEC_FPC]
+Birinci sahis kamerasi
+
+[FEC_VES]
+Arac kontrolu
+
+[FEC_CF1]
+Ayar 1
+
+[FEC_CF2]
+Ayar 2
+
+[FEC_CF3]
+Ayar 3
+
+[FEC_CF4]
+Ayar 4
+
+[FEC_CDP]
+Kumanda Gorunumu
+
+[FEC_VIB]
+Titresim
+
+[PL_STAT]
+Oyuncu istatistikleri
+
+[STPR_7]
+Tersane
+
+[SET1EN]
+Ayar 1. Etkin
+
+[GMSAVE]
+Oyunu Kaydet
+
+[FEC_TUC]
+Taret kontrolu
+
+[FEC_RS3]
+Radyo istasyonu degistir (L3 tusu)
+
+[FEC_HO3]
+Korna (L3 tusu)
+
+[NOCD]
+Disk tepsisi bos. Lutfen disk takin.
+
+[OPENCD]
+Disk tepsisi acik. Lutfen disk tepsisini kapatin.
+
+[RESTART]
+Yeni oyun basliyor
+
+[FEST_GC]
+Parcalanan Cete Araclari:
+
+[CINCAM]
+Sinematik Kamera
+
+[FEC_LB4]
+Arkaya bak (R3 tusu)
+
+[HELIODD]
+Helikopter isleri
+
+[RCPL1_2]
+~g~Kontrol noktasini gecmek icin ~o~ORTADAKI HALKANIN ~g~icinden gecmelisin.
+
+[FEC_LUD]
+Yukari Bak
+
+[FEC_LDU]
+Asagi Bak
+
+[FEO_PLA]
+Oyuncu Ayarlari
+
+[FEA_OUT]
+Cikis
+
+[FEA_ST]
+Stereo
+
+[FED_TRA]
+Izler
+
+[FED_POS]
+Ekran Konumu
+
+[FEC_CSU]
+Kumanda Ayarlari
+
+[FES_FMS]
+Bicimlendirme basarili. Devam etmek icin Tamam'i sec.
+
+[FEC_CR3]
+Egil (L3 tusu)
+
+[FEC_SM3]
+Yan gorev (R3 tusu)
+
+[FEI_SEL]
+Sec
+
+[FEI_NAV]
+Gezin
+
+[FEI_BTX]
+/ tusu -
+
+[FEI_BTT]
+" tusu -
+
+[FEI_STA]
+START tusu -
+
+[FEI_STO]
+Dur
+
+[OUTFT3]
+Is tulumu
+
+[LOADCOL]
+Yukleniyor...
+
+[FEI_HOL]
+Basili tut
+
+[FEI_ZOO]
+Yakinlastir
+
+[LG_09]
+Tersane
+
+[FEI_SCR]
+Kaydir
+
+[FEI_R1B]
+R1 \ R2 tusu -
+
+[FEC_ILU]
+Birinci Sahista Ters Bakis
+
+[RCH1_11]
+RC Raider Alma Noktasi
+
+[GREET]
+Selamlar...
+
+[HELP58]
+Nisan alirken hedef degistirmek icin ~h~~k~~PED_CYCLE_TARGET_LEFT~ ~w~ya da ~h~~k~~PED_CYCLE_TARGET_RIGHT~ ~w~tusuna basabilirsin.
+
+[HELP59]
+Nisan alirken hedef degistirmek icin ~h~~k~~PED_CYCLE_TARGET_LEFT~ ~w~ya da ~h~~k~~PED_CYCLE_TARGET_RIGHT~ ~w~tusuna basabilirsin.
+
+[FEC_R3]
+(R3 tusu)
+
+[FEC_VEH]
+Arac Kontrolleri
+
+[FEC_FPR]
+Birinci Sahis Kontrolleri
+
+[FEC_CMM]
+Ortak Kontroller
+
+[FEC_PLB]
+Arkaya Bak.
+
+[FEC_PJP]
+Zipla
+
+[FEC_PSP]
+Kos
+
+[FEC_PSH]
+Ates Et
+
+[FEC_SZI]
+Durbunu Yakinlastir
+
+[FEC_SZO]
+Durbunu Uzaklastir
+
+[FEC_LKL]
+Birinci Sahis Sola Bak
+
+[FEC_LRT]
+Birinci Sahis Saga Bak
+
+[FEC_LUP]
+Birinci Sahis Yukari Bak
+
+[FEC_LDN]
+Birinci Sahis Asagi Bak
+
+[FEC_TSM]
+Yan Gorevleri Ac/Kapat
+
+[FEC_PAS]
+Duraklat
+
+[FEC_FPO]
+Birinci Sahis Silahlari
+
+[FEC_SMS]
+Fare imlecini goster
+
+[FEC_TSS]
+Ekran Goruntusu Al
+
+[FEC_IVH]
+Fareyi Yatay Ters Cevir:
+
+[FEC_TWO]
+En Fazla Iki Klavye Tusu Atanabilir
+
+[FEC_UMS]
+Lutfen her isleme farkli bir fare tusu ver.
+
+[FEC_OMS]
+En Fazla Bir Fare Tusu Atanabilir
+
+[FEC_UJS]
+Lutfen her isleme farkli bir kumanda tusu ver.
+
+[FEC_OJS]
+Her isleme en fazla bir kumanda tusu atanabilir
+
+[FEC_PTL]
+Silah Degistir Sol ile Hedef Kilitlemeyi Kullan.
+
+[FEC_PTR]
+Silah Degistir Sag ile Hedef Kilitlemeyi Kullan.
+
+[FEC_WAR]
+Uyari
+
+[FEC_PAD]
+Oyun kumandasi
+
+[FEC_JOY]
+Joystick
+
+[FES_CSA]
+Asagidaki listeden bir kostum sec:
+
+[SPRAY_4:FIRETRK]
+Su topunu kullanmak icin ~h~~k~~VEHICLE_FIREWEAPON~ ~w~tusuna bas. Nisan almak icin ~h~~k~~VEHICLE_TURRETLEFT~~w~ ve ~h~~k~~VEHICLE_TURRETRIGHT~~w~ tuslarini kullan.
+
+[SPRAY_1:FIRETRK]
+Su topunu kullanmak icin ~h~~k~~VEHICLE_FIREWEAPON~ ~w~tusuna bas. Nisan almak icin ~h~~k~~VEHICLE_TURRETLEFT~~w~ ve ~h~~k~~VEHICLE_TURRETRIGHT~~w~ tuslarini kullan.
+
+[GEN1_01:GENERA1]
+Kosarken yakin dovus saldirisi hazirlamak icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusuna basili tut.
+
+[GEN1_02:GENERA1]
+Kosarken yakin dovus saldirisi hazirlamak icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusuna basili tut.
+
+[GEN1_03:GENERA1]
+Kosarken yakin dovus saldirisi hazirlamak icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusuna basili tut.
+
+[GEN1_14:GENERA1]
+Saldirmak icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusunu birak.
+
+[GEN1_15:GENERA1]
+Saldirmak icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusunu birak.
+
+[GEN1_16:GENERA1]
+Saldirmak icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusunu birak.
+
+[GEN3_40:GENERA3]
+~h~Motosiklet ~w~uzerinde ~h~ileri ates etmek ~w~icin ~h~~k~~VEHICLE_FIREWEAPON~ ~w~tusuna bas.
+
+[GEN3_41:GENERA3]
+~h~Motosiklet ~w~uzerinde ~h~ileri ates etmek ~w~icin ~h~~k~~VEHICLE_FIREWEAPON~ ~w~tusuna bas.
+
+[GEN3_58:GENERA3]
+Saldiri tufegiyle ~h~nisan almak~w~ icin~h~ ~k~~PED_LOCK_TARGET~~w~ tusuna basili tut.
+
+[GEN3_59:GENERA3]
+Saldiri tufegiyle ~h~nisan almak~w~ icin~h~ ~k~~PED_LOCK_TARGET~~w~ tusuna basili tut.
+
+[GEN3_60:GENERA3]
+Saldiri tufegiyle ~h~ates etmek~w~ icin ~h~~k~~PED_FIREWEAPON~~w~ tusuna bas.
+
+[GEN3_61:GENERA3]
+Saldiri tufegiyle ~h~ates etmek~w~ icin ~h~~k~~PED_FIREWEAPON~~w~ tusuna bas.
+
+[GEN3_62:GENERA3]
+Saldiri tufegiyle ~h~ates etmek~w~ icin ~h~~k~~PED_FIREWEAPON~~w~ tusuna bas.
+
+[GEN3_64:GENERA3]
+Motosiklet uzerinde ileri ates etmek icin ~h~~k~~VEHICLE_FIREWEAPON~~w~ tusuna bas.
+
+[GEN3_65:GENERA3]
+Motosiklet uzerinde ileri ates etmek icin ~h~~k~~VEHICLE_FIREWEAPON~~w~ tusuna bas.
+
+[GEN3_66:GENERA3]
+Motosiklet uzerinde ileri ates etmek icin ~h~~k~~VEHICLE_FIREWEAPON~~w~ tusuna bas.
+
+[HAT2_B3:HAIT2]
+Bomba birakmak icin ~h~~k~~VEHICLE_FIREWEAPON~ ~w~tusuna bas. Iptal etmek icin ~h~~k~~VEHICLE_ENTER_EXIT~ ~w~tusuna bas.
+
+[ICC1_8:ICECRE1]
+~g~Satis yapmak icin ~h~minibusunu park et ~g~ve musteri cekmek icin ~h~~k~~VEHICLE_HORN~ ~g~tusuna basarak dondurmaci melodisini cal.
+
+[GUN_2A:LAWYER2]
+~h~Otomatik nisan ~w~icin ~h~~k~~PED_LOCK_TARGET~ ~w~tusuna basili tut, ~h~ates etmek ~w~icin ~h~~k~~PED_FIREWEAPON~ ~w~tusuna bas!
+
+[GUN_2C:LAWYER2]
+~h~Otomatik nisan ~w~icin ~h~~k~~PED_LOCK_TARGET~ ~w~tusuna basili tut, ~h~ates etmek ~w~icin ~h~~k~~PED_FIREWEAPON~ ~w~tusuna bas!
+
+[GUN_2D:LAWYER2]
+~h~Otomatik nisan ~w~icin ~h~~k~~PED_LOCK_TARGET~ ~w~tusuna basili tut, ~h~ates etmek ~w~icin ~h~~k~~PED_FIREWEAPON~ ~w~tusuna bas!
+
+[LAW3_15:LAWYER2]
+~h~Ammu-Nation~w~ dukkanini bulmak icin radardaki ~h~silah isaretini~w~ takip et.
+
+[POR3_10:PORN3]
+Kamerayla ~h~yakinlastirmak ~w~icin~h~ ~k~~PED_SNIPER_ZOOM_IN~ ~w~tusuna, tekrar ~h~uzaklastirmak ~w~icin~h~ ~k~~PED_SNIPER_ZOOM_OUT~ ~w~tusuna bas.
+
+[POR3_11:PORN3]
+Kamerayla ~h~yakinlastirmak ~w~icin~h~ ~k~~PED_SNIPER_ZOOM_IN~ ~w~tusuna, tekrar ~h~uzaklastirmak ~w~icin~h~ ~k~~PED_SNIPER_ZOOM_OUT~ ~w~tusuna bas.
+
+[POR3_12:PORN3]
+Fotograf cekmek icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusuna bas.
+
+[POR3_13:PORN3]
+Fotograf cekmek icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusuna bas.
+
+[POR3_14:PORN3]
+Fotograf cekmek icin~h~ ~k~~PED_FIREWEAPON~ ~w~tusuna bas.
+
+[BUYP3:PROT1]
+Mulku satin almak icin isaretin icinde dur ve ~h~~k~~PED_ANSWER_PHONE~~w~ tusuna bas.
+
+[RACEHLP:RACES]
+~w~Secili yarisi baslatmak icin~h~ ~k~~PED_SPRINT~ ~w~tusuna bas. Cikmak icin~h~ ~k~~VEHICLE_ENTER_EXIT~ ~w~tusuna bas.
+
+[TEX3_24:SERG3]
+Helikopteri saat yonunun tersine dondurmek icin ~h~~k~~VEHICLE_LOOKLEFT~ ~w~tusuna bas.
+
+[TEX3_25:SERG3]
+Helikopteri saat yonunde dondurmek icin ~h~~k~~VEHICLE_LOOKRIGHT~ ~w~tusuna bas.
+
+[TEX3_32:SERG3]
+~h~Arkaya bakmak~w~ icin ~h~~k~~VEHICLE_LOOKLEFT~~w~ ve ~h~~k~~VEHICLE_LOOKRIGHT~~w~ tuslarina ayni anda bas.
+
+[TEX3_4:SERG3]
+~g~Bomba birakmak icin~h~ ~k~~VEHICLE_FIREWEAPON~ ~g~tusuna bas.
+
+[TEX3_29:SERG3]
+Bomba birakmak icin~h~ ~k~~VEHICLE_FIREWEAPON~ ~w~tusuna bas.
+
+[TEX3_26:SERG3]
+~h~~k~~VEHICLE_BRAKE~ ~w~tusu pervaneyi yavaslatir ve helikopteri~h~ alcaltir.
+
+[TEX3_22:SERG3]
+~h~~k~~VEHICLE_ACCELERATE~ ~w~tusu pervaneyi hizlandirir ve helikopteri ~h~yukseltir.
+
+[TEX3_37:SERG3]
+~h~Analog cubugu geri cekmek ~w~pervaneyi yavaslatir ve helikopteri~h~ alcaltir.
+
+[TEX3_38:SERG3]
+~h~Analog cubugu ileri itmek ~w~pervaneyi hizlandirir ve helikopteri ~h~yukseltir.
+
+[TEX3_39:SERG3]
+~g~Bomba birakmak icin ~h~~k~~VEHICLE_HANDBRAKE~ ~g~tusuna bas.
+
+[TEX3_40:SERG3]
+Bomba birakmak icin ~h~~k~~VEHICLE_HANDBRAKE~ ~w~tusuna bas.
+
+[TEX3_23:SERG3]
+Helikopteri gitmek istedigin yone egmek icin ~h~~k~~VEHICLE_TURRETUP~~w~ ve ~h~~k~~VEHICLE_TURRETDOWN~~w~ tuslarini kullan.
+
+[PLANE_4]
+Hizlanmak icin sag analog cubugu kullan. Yukselmek icin sol analog cubugu geri cek, alcalmak icin ileri it. Donmek icin saga ve sola cek.
+
 [DUMMY]
 LAST LABEL IS NOT COMPILED
