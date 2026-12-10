@@ -1,5 +1,9 @@
 const char *neoRimSkin_vert_src =
+"#ifdef BONES_3X4\n"
+"uniform vec4 u_boneMatrices[192];	// 3 rows per bone\n"
+"#else\n"
 "uniform mat4 u_boneMatrices[64];\n"
+"#endif\n"
 
 "uniform vec3 u_viewVec;\n"
 "uniform vec4 u_rampStart;\n"
@@ -18,8 +22,16 @@ const char *neoRimSkin_vert_src =
 "	vec3 SkinVertex = vec3(0.0, 0.0, 0.0);\n"
 "	vec3 SkinNormal = vec3(0.0, 0.0, 0.0);\n"
 "	for(int i = 0; i < 4; i++){\n"
+"#ifdef BONES_3X4\n"
+"		int b = int(in_indices[i])*3;\n"
+"		vec4 r0 = u_boneMatrices[b], r1 = u_boneMatrices[b+1], r2 = u_boneMatrices[b+2];\n"
+"		vec4 p = vec4(in_pos, 1.0);\n"
+"		SkinVertex += vec3(dot(r0, p), dot(r1, p), dot(r2, p)) * in_weights[i];\n"
+"		SkinNormal += vec3(dot(r0.xyz, in_normal), dot(r1.xyz, in_normal), dot(r2.xyz, in_normal)) * in_weights[i];\n"
+"#else\n"
 "		SkinVertex += (u_boneMatrices[int(in_indices[i])] * vec4(in_pos, 1.0)).xyz * in_weights[i];\n"
 "		SkinNormal += (mat3(u_boneMatrices[int(in_indices[i])]) * in_normal) * in_weights[i];\n"
+"#endif\n"
 "	}\n"
 
 "	vec4 Vertex = u_world * vec4(SkinVertex, 1.0);\n"
