@@ -290,6 +290,67 @@ LogServer(void *)
 	}
 	return NULL;
 }
+
+// Remote testing only (started when revc_autostart.txt is in the title
+// folder): each connection to TCP 9031 gets the next frame as a PPM picture.
+volatile int ps5ShotState; // 0 idle, 1 wanted, 2 taken
+unsigned char ps5ShotPixels[1920 * 1080 * 4];
+
+static void *
+ShotServer(void *)
+{
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	if(s < 0)
+		return NULL;
+	int one = 1;
+	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons(REVC_PS5_LOG_PORT + 1);
+	addr.sin_addr.s_addr = htonl(INADDR_ANY);
+	if(bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 4) != 0){
+		printf("shot server: %s\n", strerror(errno));
+		close(s);
+		return NULL;
+	}
+	printf("shot server on TCP port %d\n", REVC_PS5_LOG_PORT + 1);
+	for(;;){
+		int c = accept(s, NULL, NULL);
+		if(c < 0)
+			continue;
+		ps5ShotState = 1;
+		for(int i = 0; i < 500 && ps5ShotState != 2; i++)
+			usleep(10000);
+		if(ps5ShotState == 2){
+			// half size; GL rows come bottom first
+			static unsigned char rgb[960 * 540 * 3];
+			unsigned char *o = rgb;
+			for(int y = 539; y >= 0; y--)
+				for(int x = 0; x < 960; x++, o += 3)
+					memcpy(o, &ps5ShotPixels[(y * 2 * 1920 + x * 2) * 4], 3);
+			const char *head = "P6\n960 540\n255\n";
+			send(c, head, strlen(head), 0);
+			for(size_t sent = 0; sent < sizeof(rgb); ){
+				ssize_t n = send(c, rgb + sent, sizeof(rgb) - sent, 0);
+				if(n <= 0)
+					break;
+				sent += n;
+			}
+		}
+		ps5ShotState = 0;
+		close(c);
+	}
+	return NULL;
+}
+
+void
+PS5_StartShotServer(void)
+{
+	pthread_t thread;
+	if(pthread_create(&thread, NULL, ShotServer, NULL) == 0)
+		pthread_detach(thread);
+}
 #endif
 
 // Called from main() once the working directory is the data folder.

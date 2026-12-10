@@ -362,6 +362,10 @@ DoRWStuffEndOfFrame(void)
 	CDebug::DebugDisplayTextBuffer();
 	FlushObrsPrintfs();
 	RwCameraEndUpdate(Scene.camera);
+#ifdef REVC_PS5_TITLE
+	extern void PS5_TakeShot(void);
+	PS5_TakeShot();
+#endif
 	RsCameraShowRaster(Scene.camera);
 #ifndef MASTER
 	char s[48];

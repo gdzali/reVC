@@ -1809,6 +1809,8 @@ extern volatile int ps5Frames, ps5JoyId;
                                 autoStart = f ? 300 : 0;
                                 if(f) fclose(f);
                                 printf("autostart: %s\n", f ? "on" : "off");
+                                extern void PS5_StartShotServer(void);
+                                if(f) PS5_StartShotServer();
                             }
                             if(autoStart > 0 && --autoStart == 0){
                                 printf("autostart: starting a new game\n");

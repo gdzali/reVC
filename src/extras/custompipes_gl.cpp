@@ -497,6 +497,22 @@ rimRenderCB(rw::Atomic *atomic, rw::gl3::InstanceDataHeader *header)
 	teardownVertexInput(header);
 }
 
+#ifdef REVC_PS5_TITLE
+}
+// Fills the picture the shot server (skel/sdl2/ps5.cpp) asked for.
+extern volatile int ps5ShotState;
+extern unsigned char ps5ShotPixels[1920 * 1080 * 4];
+void
+PS5_TakeShot(void)
+{
+	if(ps5ShotState != 1)
+		return;
+	glReadPixels(0, 0, 1920, 1080, GL_RGBA, GL_UNSIGNED_BYTE, ps5ShotPixels);
+	ps5ShotState = 2;
+}
+namespace CustomPipes {
+#endif
+
 void
 CreateRimLightPipes(void)
 {
