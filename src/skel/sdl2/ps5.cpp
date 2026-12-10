@@ -478,9 +478,10 @@ ProfHandler(int, siginfo_t *, void *ucv)
 	uintptr_t *out = profSamples[n];
 	out[0] = ((uintptr_t *)ucv)[0xe0 / 8];
 	uintptr_t *sp = (uintptr_t *)((uintptr_t *)ucv)[0xf8 / 8];
+	// also the system libraries (loaded at 32 GiB), where the waits are
 	int d = 1;
 	for(int i = 0; i < 700 && d < PROF_DEPTH; i++)
-		if(IsCodeAddress(sp[i], base))
+		if(IsCodeAddress(sp[i], base) || (sp[i] >= 0x800000000 && sp[i] < 0x810000000))
 			out[d++] = sp[i];
 	while(d < PROF_DEPTH)
 		out[d++] = 0;
