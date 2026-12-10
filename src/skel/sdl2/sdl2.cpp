@@ -1809,9 +1809,10 @@ extern volatile int ps5Frames, ps5JoyId;
                             if(autoStart == -1){
                                 FILE *f = fopen("/app0/revc_autostart.txt", "r");
                                 autoStart = f ? 300 : 0;
-                                // optional contents: width height texture-scale
-                                int tw = 0, th = 0, ts = 0;
-                                if(f && fscanf(f, "%d %d %d", &tw, &th, &ts) == 3){
+                                // optional contents: width height texture-scale [seconds
+                                // to show the graphics menu first]
+                                int tw = 0, th = 0, ts = 0, menu = 0;
+                                if(f && fscanf(f, "%d %d %d %d", &tw, &th, &ts, &menu) >= 3){
                                     extern void TextureUpscaleAfterChange(int8, int8);
                                     TextureUpscaleAfterChange(0, ts - 1);
                                     for(int i = 0; i < RwEngineGetNumVideoModes(); i++){
@@ -1824,6 +1825,14 @@ extern volatile int ps5Frames, ps5JoyId;
                                             _psSelectScreenVM(i);
                                             break;
                                         }
+                                    }
+                                    if(menu > 0){
+#ifdef GRAPHICS_MENU_OPTIONS
+                                        FrontEndMenuManager.m_nCurrScreen = MENUPAGE_GRAPHICS_SETTINGS;
+#else
+                                        FrontEndMenuManager.m_nCurrScreen = MENUPAGE_DISPLAY_SETTINGS;
+#endif
+                                        autoStart = menu * 60;
                                     }
                                     printf("autostart: %dx%d, textures %dx\n", RsGlobal.maximumWidth, RsGlobal.maximumHeight, ts);
                                 }
