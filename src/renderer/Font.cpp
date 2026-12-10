@@ -1488,6 +1488,30 @@ CFont::ParseToken(wchar* str, CRGBA &color, bool &flash, bool &bold)
 {
 	Details.anonymous_23 = false;
 	wchar *s = str + 1;
+#ifdef BUTTON_ICONS
+	// also in black text
+	switch (*s) {
+	case 'U': PS2Symbol = BUTTON_UP; break;
+	case 'D': PS2Symbol = BUTTON_DOWN; break;
+	case '<': PS2Symbol = BUTTON_LEFT; break;
+	case '>': PS2Symbol = BUTTON_RIGHT; break;
+	case 'X': PS2Symbol = BUTTON_CROSS; break;
+	case 'O': PS2Symbol = BUTTON_CIRCLE; break;
+	case 'Q': PS2Symbol = BUTTON_SQUARE; break;
+	case 'T': PS2Symbol = BUTTON_TRIANGLE; break;
+	case 'K': PS2Symbol = BUTTON_L1; break;
+	case 'M': PS2Symbol = BUTTON_L2; break;
+	case 'A': PS2Symbol = BUTTON_L3; break;
+	case 'J': PS2Symbol = BUTTON_R1; break;
+	case 'V': PS2Symbol = BUTTON_R2; break;
+	case 'C': PS2Symbol = BUTTON_R3; break;
+	case 'H': PS2Symbol = BUTTON_RSTICK_UP; break;
+	case 'L': PS2Symbol = BUTTON_RSTICK_DOWN; break;
+	case '(': PS2Symbol = BUTTON_RSTICK_LEFT; break;
+	case ')': PS2Symbol = BUTTON_RSTICK_RIGHT; break;
+	default: break;
+	}
+#endif
 	if (Details.color.r || Details.color.g || Details.color.b)
 	{
 		switch (*s)
@@ -1566,26 +1590,6 @@ CFont::ParseToken(wchar* str, CRGBA &color, bool &flash, bool &bold)
 			color.g = 227;
 			color.b = 79;
 			break;
-#ifdef BUTTON_ICONS
-		case 'U': PS2Symbol = BUTTON_UP; break;
-		case 'D': PS2Symbol = BUTTON_DOWN; break;
-		case '<': PS2Symbol = BUTTON_LEFT; break;
-		case '>': PS2Symbol = BUTTON_RIGHT; break;
-		case 'X': PS2Symbol = BUTTON_CROSS; break;
-		case 'O': PS2Symbol = BUTTON_CIRCLE; break;
-		case 'Q': PS2Symbol = BUTTON_SQUARE; break;
-		case 'T': PS2Symbol = BUTTON_TRIANGLE; break;
-		case 'K': PS2Symbol = BUTTON_L1; break;
-		case 'M': PS2Symbol = BUTTON_L2; break;
-		case 'A': PS2Symbol = BUTTON_L3; break;
-		case 'J': PS2Symbol = BUTTON_R1; break;
-		case 'V': PS2Symbol = BUTTON_R2; break;
-		case 'C': PS2Symbol = BUTTON_R3; break;
-		case 'H': PS2Symbol = BUTTON_RSTICK_UP; break;
-		case 'L': PS2Symbol = BUTTON_RSTICK_DOWN; break;
-		case '(': PS2Symbol = BUTTON_RSTICK_LEFT; break;
-		case ')': PS2Symbol = BUTTON_RSTICK_RIGHT; break;
-#endif
 		default:
 			break;
 		}
