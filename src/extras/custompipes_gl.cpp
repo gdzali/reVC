@@ -519,6 +519,15 @@ CreateRimLightPipes(void)
 	const char *vs[] = { shaderDecl, "#define DIRECTIONALS\n", header_vert_src, neoRimSkin_vert_src, nil };
 	const char *fs[] = { shaderDecl, header_frag_src, simple_frag_src, nil };
 	neoRimSkinShader = Shader::create(vs, fs);
+#ifdef REVC_PS5_TITLE
+	if(neoRimSkinShader == nil){
+		GLint comps = 0, varyings = 0, blocks = 0;
+		glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &comps);
+		glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &varyings);
+		glGetIntegerv(GL_MAX_VERTEX_UNIFORM_BLOCKS, &blocks);
+		printf("neoRimSkin failed: vertex uniform components %d, attribs %d, uniform blocks %d\n", comps, varyings, blocks);
+	}
+#endif
 	assert(neoRimSkinShader);
 	}
 
