@@ -356,9 +356,121 @@ ShotServer(void *)
 	return NULL;
 }
 
+// Video for remote testing: while a PC is connected to TCP 9033 it gets about
+// 30 frames a second, each a RecHead and 1280x720 YUV 4:2:0.
+#define REC_W 1280
+#define REC_H 720
+#define REC_SLOTS 8
+struct RecHead { double ms; int shown, stop; };
+volatile int ps5RecOn;
+extern volatile int ps5Shown;
+extern volatile int ps5TourStop;
+static unsigned char *recPixels[REC_SLOTS];
+static RecHead recHeads[REC_SLOTS];
+static volatile int recIn, recOut;
+
+double
+PS5_RecNow(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0;
+}
+
+// Where the next frame goes; NULL if the network can't keep up.
+unsigned char *
+PS5_RecSlot(void)
+{
+	return recIn - __atomic_load_n(&recOut, __ATOMIC_ACQUIRE) < REC_SLOTS ? recPixels[recIn % REC_SLOTS] : NULL;
+}
+
+void
+PS5_RecQueue(double ms)
+{
+	RecHead h = { ms, ps5Shown, ps5TourStop };
+	recHeads[recIn % REC_SLOTS] = h;
+	__atomic_store_n(&recIn, recIn + 1, __ATOMIC_RELEASE);
+}
+
+static bool
+SendAll(int c, const void *data, size_t size)
+{
+	const char *p = (const char *)data;
+	while(size > 0){
+		ssize_t n = send(c, p, size, 0);
+		if(n <= 0)
+			return false;
+		p += n;
+		size -= n;
+	}
+	return true;
+}
+
+static void *
+VideoServer(void *)
+{
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	int one = 1;
+	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons(REVC_PS5_LOG_PORT + 3);
+	addr.sin_addr.s_addr = htonl(INADDR_ANY);
+	if(s < 0 || bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 1) != 0){
+		printf("video server: %s\n", strerror(errno));
+		return NULL;
+	}
+	static unsigned char yuv[REC_W * REC_H * 3 / 2];
+	for(;;){
+		int c = accept(s, NULL, NULL);
+		if(c < 0)
+			continue;
+		for(int i = 0; i < REC_SLOTS; i++)
+			if(recPixels[i] == NULL)
+				recPixels[i] = (unsigned char *)malloc(REC_W * REC_H * 4);
+		ps5RecOn = 1;
+		bool ok = true;
+		while(ok){
+			if(__atomic_load_n(&recIn, __ATOMIC_ACQUIRE) == recOut){
+				usleep(2000);
+				continue;
+			}
+			const unsigned char *px = recPixels[recOut % REC_SLOTS];
+			// BT.709 video range, GL rows come bottom first
+			for(int y = 0; y < REC_H; y++){
+				const unsigned char *p = px + (REC_H - 1 - y) * REC_W * 4;
+				unsigned char *o = yuv + y * REC_W;
+				for(int x = 0; x < REC_W; x++)
+					o[x] = 16 + ((47 * p[x*4] + 157 * p[x*4+1] + 16 * p[x*4+2] + 128) >> 8);
+			}
+			unsigned char *u = yuv + REC_W * REC_H, *v = u + REC_W * REC_H / 4;
+			for(int y = 0; y < REC_H; y += 2){
+				const unsigned char *a = px + (REC_H - 1 - y) * REC_W * 4, *b = a - REC_W * 4;
+				for(int x = 0; x < REC_W; x += 2){
+					int r = a[x*4] + a[x*4+4] + b[x*4] + b[x*4+4];
+					int g = a[x*4+1] + a[x*4+5] + b[x*4+1] + b[x*4+5];
+					int l = a[x*4+2] + a[x*4+6] + b[x*4+2] + b[x*4+6];
+					*u++ = 128 + ((-26 * r - 87 * g + 112 * l + 512) >> 10);
+					*v++ = 128 + ((112 * r - 102 * g - 10 * l + 512) >> 10);
+				}
+			}
+			RecHead h = recHeads[recOut % REC_SLOTS];
+			__atomic_store_n(&recOut, recOut + 1, __ATOMIC_RELEASE);
+			ok = SendAll(c, &h, sizeof(h)) && SendAll(c, yuv, sizeof(yuv));
+		}
+		ps5RecOn = 0;
+		close(c);
+	}
+	return NULL;
+}
+
 void
 PS5_StartShotServer(void)
 {
+	pthread_t video;
+	if(pthread_create(&video, NULL, VideoServer, NULL) == 0)
+		pthread_detach(video);
 	pthread_t thread;
 	if(pthread_create(&thread, NULL, ShotServer, NULL) == 0)
 		pthread_detach(thread);

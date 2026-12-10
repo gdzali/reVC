@@ -48,6 +48,7 @@ static const TourStop stops[] = {
 #define SETTLE_MS 6000.0
 static float frameMs[16384];
 static int numFrames, stop = -2;
+volatile int ps5TourStop = -1;	// for the video's captions
 static double stopStart, lastFrame, controlSince;
 static CVehicle *tourCar;
 
@@ -160,6 +161,7 @@ PS5_TourFrame(void)
 		Begin(stops[stop]);
 	else
 		printf("tour: done\n");
+	ps5TourStop = stop;
 	stopStart = lastFrame = psTimer();
 }
 

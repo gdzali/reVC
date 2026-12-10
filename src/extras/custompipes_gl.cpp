@@ -503,9 +503,78 @@ rimRenderCB(rw::Atomic *atomic, rw::gl3::InstanceDataHeader *header)
 extern volatile int ps5ShotState;
 extern unsigned char ps5ShotPixels[3840 * 2160 * 4];
 extern int ps5ShotWidth, ps5ShotHeight;
+
+// Frames for the video server: shrunk on the GPU, read back two recorded
+// frames later so that the game doesn't wait for the GPU.
+extern volatile int ps5RecOn;
+unsigned char *PS5_RecSlot(void);
+void PS5_RecQueue(double ms);
+double PS5_RecNow(void);
+
+static void
+RecordFrame(void)
+{
+	enum { W = 1280, H = 720, N = 3 };
+	static GLuint tex[N+1], fbo[N+1];
+	static double stamp[N], last;
+	static int count;
+	if(!ps5RecOn){
+		count = 0;
+		return;
+	}
+	double now = PS5_RecNow();
+	if(now - last < 32.0)
+		return;
+	last = now;
+	GLint was, wasTex;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &was);
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &wasTex);
+	GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+	glDisable(GL_SCISSOR_TEST);
+	int sw = RsGlobal.maximumWidth, sh = RsGlobal.maximumHeight;
+	if(fbo[0] == 0){
+		glGenTextures(N+1, tex);
+		glGenFramebuffers(N+1, fbo);
+		for(int i = 0; i <= N; i++){
+			glBindTexture(GL_TEXTURE_2D, tex[i]);
+			// the last one is a step in between, for an even shrink from 4K
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, i == N ? 1920 : W, i == N ? 1080 : H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[i], 0);
+		}
+		glBindTexture(GL_TEXTURE_2D, wasTex);
+	}
+	int slot = count % N;
+	if(count >= N){
+		if(unsigned char *out = PS5_RecSlot()){
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo[slot]);
+			glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, out);
+			PS5_RecQueue(stamp[slot]);
+		}
+	}
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, was);
+	if(sw > 1920){
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[N]);
+		glBlitFramebuffer(0, 0, sw, sh, 0, 0, 1920, 1080, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo[N]);
+		sw = 1920;
+		sh = 1080;
+	}
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[slot]);
+	glBlitFramebuffer(0, 0, sw, sh, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+	stamp[slot] = now;
+	count++;
+	glBindFramebuffer(GL_FRAMEBUFFER, was);
+	if(scissor)
+		glEnable(GL_SCISSOR_TEST);
+}
+
 void
 PS5_TakeShot(void)
 {
+	RecordFrame();
 	if(ps5ShotState != 1)
 		return;
 	ps5ShotWidth = RsGlobal.maximumWidth;
