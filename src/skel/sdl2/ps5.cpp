@@ -449,6 +449,110 @@ StackDumpHandler(int sig)
 extern "C" char revc_last_path[256];
 volatile int ps5Frames, ps5JoyId = -1;
 
+// Sampling profiler, remote testing only (REVC_PROFILE=1 in revc_env.txt):
+// each connection to TCP 9032 interrupts the main thread about 1000 times a
+// second for 10 seconds and gets one line per sample: the interrupted address,
+// then the code addresses on its stack, nearest first.
+#define PROF_SAMPLES 12000
+#define PROF_DEPTH 24
+static uintptr_t (*profSamples)[PROF_DEPTH];
+static volatile int profCount;
+
+static void
+ProfHandler(int, siginfo_t *, void *ucv)
+{
+	int n = profCount;
+	if(profSamples == NULL || n >= PROF_SAMPLES || ucv == NULL)
+		return;
+	int savedErrno = errno;
+	uintptr_t base = (uintptr_t)&main;
+	uintptr_t *out = profSamples[n];
+	out[0] = ((uintptr_t *)ucv)[0xe0 / 8];
+	uintptr_t *sp = (uintptr_t *)((uintptr_t *)ucv)[0xf8 / 8];
+	int d = 1;
+	for(int i = 0; i < 700 && d < PROF_DEPTH; i++)
+		if(sp[i] > base - (48 << 20) && sp[i] < base + (48 << 20))
+			out[d++] = sp[i];
+	while(d < PROF_DEPTH)
+		out[d++] = 0;
+	profCount = n + 1;
+	errno = savedErrno;
+}
+
+static void *
+ProfServer(void *)
+{
+	int s = socket(AF_INET, SOCK_STREAM, 0);
+	int one = 1;
+	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons(REVC_PS5_LOG_PORT + 2);
+	addr.sin_addr.s_addr = htonl(INADDR_ANY);
+	if(s < 0 || bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 1) != 0){
+		printf("profiler: %s\n", strerror(errno));
+		return NULL;
+	}
+	profSamples = (uintptr_t (*)[PROF_DEPTH])calloc(PROF_SAMPLES, sizeof(*profSamples));
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = ProfHandler;
+	sa.sa_flags = SA_SIGINFO | SA_RESTART;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGUSR1, &sa, NULL);
+	printf("profiler on TCP port %d\n", REVC_PS5_LOG_PORT + 2);
+	for(;;){
+		int c = accept(s, NULL, NULL);
+		if(c < 0)
+			continue;
+		char line[PROF_DEPTH * 18 + 8];
+		profCount = 0;
+		int frames = ps5Frames;
+		for(int i = 0; i < 10000; i++){
+			pthread_kill(ps5MainThread, SIGUSR1);
+			usleep(1000);
+		}
+		int n = profCount;
+		snprintf(line, sizeof(line), "main %llx samples %d frames %d\n", (unsigned long long)(uintptr_t)&main, n, ps5Frames - frames);
+		send(c, line, strlen(line), 0);
+		for(int i = 0; i < n; i++){
+			int len = 0;
+			for(int d = 0; d < PROF_DEPTH && profSamples[i][d]; d++)
+				len += snprintf(line + len, sizeof(line) - len, "%llx ", (unsigned long long)profSamples[i][d]);
+			line[len++] = '\n';
+			if(send(c, line, len, 0) < 0)
+				break;
+		}
+		close(c);
+	}
+	return NULL;
+}
+
+// Test switches: KEY=VALUE lines in /app0/revc_env.txt.
+static void
+LoadTestEnv(void)
+{
+	FILE *f = fopen("/app0/revc_env.txt", "r");
+	if(f == NULL)
+		return;
+	char line[256];
+	while(fgets(line, sizeof(line), f)){
+		line[strcspn(line, "\r\n")] = '\0';
+		char *eq = strchr(line, '=');
+		if(eq == NULL || eq == line)
+			continue;
+		*eq = '\0';
+		setenv(line, eq + 1, 1);
+		printf("env: %s=%s\n", line, eq + 1);
+	}
+	fclose(f);
+	const char *prof = getenv("REVC_PROFILE");
+	pthread_t thread;
+	if(prof && prof[0] == '1' && pthread_create(&thread, NULL, ProfServer, NULL) == 0)
+		pthread_detach(thread);
+}
+
 static void *
 Watchdog(void *)
 {
@@ -517,6 +621,7 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 	PS5_Stage("diagnostics: getcwd done");
 	printf("data dir %s, cwd %s\n", dataDir, cwdp);
 	PS5_Stage("diagnostics: header printed");
+	LoadTestEnv();
 #else
 	printf("data dir %s, cwd %s, main at %p\n", dataDir, getcwd(cwd, sizeof(cwd)) ? cwd : "?", (void *)&main);
 #endif
