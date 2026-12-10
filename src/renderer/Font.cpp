@@ -377,7 +377,11 @@ CFont::Initialise(void)
 
 #if !defined(GAMEPAD_MENU) && defined(BUTTON_ICONS)
 	// loaded in CMenuManager with GAMEPAD_MENU defined
+#ifdef REVC_PS5_TITLE
+	LoadButtons("MODELS/PS3BTNS.TXD");	// PlayStation icons
+#else
 	LoadButtons("MODELS/X360BTNS.TXD");
+#endif
 #endif
 }
 

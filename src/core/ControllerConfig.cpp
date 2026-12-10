@@ -2779,7 +2779,11 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 			break;
 		default:
 	#endif
+#ifdef REVC_PS5_TITLE
+			Buttons = CFont::ButtonsSlot != -1 ? PlayStationButtons : PlayStationButtons_noIcons;
+#else
 			Buttons = CFont::ButtonsSlot != -1 ? XboxButtons : XboxButtons_noIcons;
+#endif
 	#ifdef GAMEPAD_MENU
 			break;
 		}
