@@ -1,5 +1,5 @@
 diff --git a/src/gl/gl3device.cpp b/src/gl/gl3device.cpp
-index 6a4c8dd..6922ccd 100644
+index 6a4c8dd..103ea4e 100644
 --- a/src/gl/gl3device.cpp
 +++ b/src/gl/gl3device.cpp
 @@ -16,6 +16,23 @@
@@ -357,8 +357,8 @@ index 6a4c8dd..6922ccd 100644
  
 +#ifdef LIBRW_PS5_EGL
 +// The PS2 alpha test draws see-through meshes twice, for clean soft edges.
-+// They are too small to see on objects further away than this (at a view window
-+// of 1), which are drawn once: every draw call is expensive here.
++// They are too small to see on leaves and fences further away than this (at a
++// view window of 1), which are drawn once: every draw call is expensive here.
 +float32 ps5OnePassDistance = 40.0f;
 +bool ps5FarObject;
 +#endif
@@ -1027,7 +1027,7 @@ index 4df0b7c..ddd56b1 100644
  	header->numAttribs = 0;
  	header->attribDesc = nil;
 diff --git a/src/gl/gl3raster.cpp b/src/gl/gl3raster.cpp
-index b7c3941..5167e49 100644
+index b7c3941..f66b1c5 100644
 --- a/src/gl/gl3raster.cpp
 +++ b/src/gl/gl3raster.cpp
 @@ -179,6 +179,15 @@ rasterCreateCameraTexture(Raster *raster)
@@ -1058,17 +1058,80 @@ index b7c3941..5167e49 100644
  	glTexImage2D(GL_TEXTURE_2D, 0, natras->internalFormat,
  	             raster->width, raster->height,
  	             0, natras->format, natras->type, nil);
-@@ -538,6 +552,9 @@ rasterUnlock(Raster *raster, int32 level)
+@@ -525,6 +539,60 @@ assert(natras->format == GL_RGBA);
+ #endif
+ }
+ 
++#ifdef LIBRW_PS5_EGL
++// Is the locked level's alpha nearly all solid or clear, with some of both?
++static bool
++ps5IsCutOut(Raster *raster, Gl3Raster *natras)
++{
++	uint32 clear = 0, solid = 0, total = 0;
++	const uint8 *px = raster->pixels;
++	if(!natras->hasAlpha)
++		return false;
++	if(natras->isCompressed){
++		int32 blocks = ((raster->width+3)/4)*((raster->height+3)/4);
++		if(natras->internalFormat == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT){
++			for(int32 i = 0; i < blocks; i++, px += 8){
++				bool hasClear = (px[0] | px[1]<<8) <= (px[2] | px[3]<<8);
++				for(int32 j = 0; j < 16; j++){
++					bool c = hasClear && (px[4 + j/4] >> j%4*2 & 3) == 3;
++					clear += c;
++					solid += !c;
++					total++;
++				}
++			}
++		}else if(natras->internalFormat != GL_COMPRESSED_RGBA_S3TC_DXT3_EXT)
++			return false;
++		else for(int32 i = 0; i < blocks; i++, px += 16)
++			for(int32 j = 0; j < 8; j++){
++				uint8 a[2] = { (uint8)(px[j] & 0xF), (uint8)(px[j] >> 4) };
++				for(int32 k = 0; k < 2; k++){
++					clear += a[k] <= 2;
++					solid += a[k] >= 12;
++					total++;
++				}
++			}
++	}else if(natras->format == GL_RGBA && natras->type == GL_UNSIGNED_BYTE){
++		for(int32 i = 0; i < raster->width*raster->height; i++, px += 4){
++			clear += px[3] <= 40;
++			solid += px[3] >= 190;
++			total++;
++		}
++	}else if(natras->format == GL_RGBA && natras->type == GL_UNSIGNED_SHORT_5_5_5_1){
++		for(int32 i = 0; i < raster->width*raster->height; i++, px += 2){
++			clear += !(px[0] & 1);
++			solid += px[0] & 1;
++			total++;
++		}
++	}
++	bool cutOut = clear > total/20 && solid > total/10 && clear + solid > total*3/4;
++	static uint32 seen, cut;
++	cut += cutOut;
++	if(++seen % 500 == 0)
++		printf("[librw-ps5] %u of %u textures with alpha are cut-outs\n", cut, seen);
++	return cutOut;
++}
++#endif
++
+ void
+ rasterUnlock(Raster *raster, int32 level)
+ {
+@@ -538,6 +606,11 @@ rasterUnlock(Raster *raster, int32 level)
  	case Raster::TEXTURE:
  	case Raster::CAMERATEXTURE:
  		if(raster->privateFlags & Raster::LOCKWRITE){
 +#ifdef LIBRW_PS5_EGL
 +			ps5ForgetHd(raster);	// new contents: upscale again
++			if(level == 0)
++				natras->cutOut = ps5IsCutOut(raster, natras);
 +#endif
  			uint32 prev = bindTexture(natras->texid);
  			if(natras->isCompressed){
  				glCompressedTexImage2D(GL_TEXTURE_2D, level, natras->internalFormat,
-@@ -815,6 +832,12 @@ createNativeRaster(void *object, int32 offset, int32)
+@@ -815,6 +888,13 @@ createNativeRaster(void *object, int32 offset, int32)
  	ras->fbo = 0;
  	ras->fboMate = nil;
  	ras->backingStore = nil;
@@ -1077,11 +1140,12 @@ index b7c3941..5167e49 100644
 +	ras->hdBytes = 0;
 +	ras->hdScale = 0;
 +	ras->hdQueued = false;
++	ras->cutOut = false;
 +#endif
  	return object;
  }
  
-@@ -827,6 +850,9 @@ destroyNativeRaster(void *object, int32 offset, int32)
+@@ -827,6 +907,9 @@ destroyNativeRaster(void *object, int32 offset, int32)
  	Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, object, offset);
  #ifdef RW_OPENGL
  	evictRaster(raster);
@@ -1091,7 +1155,7 @@ index b7c3941..5167e49 100644
  	switch(raster->type){
  	case Raster::NORMAL:
  	case Raster::TEXTURE:
-@@ -886,6 +912,12 @@ copyNativeRaster(void *dst, void *, int32 offset, int32)
+@@ -886,6 +969,12 @@ copyNativeRaster(void *dst, void *, int32 offset, int32)
  	d->fbo = 0;
  	d->fboMate = nil;
  	d->backingStore = nil;
@@ -1105,21 +1169,33 @@ index b7c3941..5167e49 100644
  }
  
 diff --git a/src/gl/gl3render.cpp b/src/gl/gl3render.cpp
-index a02c5c0..dc235e9 100644
+index a02c5c0..89d8a5a 100644
 --- a/src/gl/gl3render.cpp
 +++ b/src/gl/gl3render.cpp
-@@ -64,7 +64,11 @@ drawInst_GSemu(InstanceDataHeader *header, InstanceData *inst)
+@@ -64,6 +64,23 @@ drawInst_GSemu(InstanceDataHeader *header, InstanceData *inst)
  void
  drawInst(InstanceDataHeader *header, InstanceData *inst)
  {
 +#ifdef LIBRW_PS5_EGL
-+	if(rw::GetRenderState(rw::GSALPHATEST) && !ps5FarObject)
-+#else
- 	if(rw::GetRenderState(rw::GSALPHATEST))
++	// Far leaves and fences: once, without their faintest pixels, which would
++	// leave outlines because they hide what is drawn behind them later.
++	Material *m = inst->material;
++	if(ps5FarObject && rw::GetRenderState(rw::GSALPHATEST) && !inst->vertexAlpha &&
++	   m->color.alpha == 0xFF && m->texture && m->texture->raster &&
++	   GETGL3RASTEREXT(m->texture->raster)->cutOut && rw::GetRenderState(rw::ZWRITEENABLE)){
++		int func = rw::GetRenderState(rw::ALPHATESTFUNC);
++		int ref = rw::GetRenderState(rw::ALPHATESTREF);
++		SetRenderState(rw::ALPHATESTFUNC, rw::ALPHAGREATEREQUAL);
++		SetRenderState(rw::ALPHATESTREF, 80);
++		drawInst_simple(header, inst);
++		SetRenderState(rw::ALPHATESTFUNC, func);
++		SetRenderState(rw::ALPHATESTREF, ref);
++		return;
++	}
 +#endif
+ 	if(rw::GetRenderState(rw::GSALPHATEST))
  		drawInst_GSemu(header, inst);
  	else
- 		drawInst_simple(header, inst);
 diff --git a/src/gl/gl3skin.cpp b/src/gl/gl3skin.cpp
 index 6b69bbd..64013ac 100644
 --- a/src/gl/gl3skin.cpp
@@ -1150,23 +1226,24 @@ index 6b69bbd..64013ac 100644
  	Driver::registerPlugin(PLATFORM_GL3, 0, ID_SKIN,
  	                       skinOpen, skinClose);
 diff --git a/src/gl/rwgl3.h b/src/gl/rwgl3.h
-index 3275679..342f3ef 100644
+index 3275679..f885b2b 100644
 --- a/src/gl/rwgl3.h
 +++ b/src/gl/rwgl3.h
-@@ -268,6 +268,12 @@ struct Gl3Raster
+@@ -268,6 +268,13 @@ struct Gl3Raster
  	uint32 fbo;		// used for camera texture only!
  	Raster *fboMate;	// color or zbuffer raster mate of this one
  	RasterLevels *backingStore;	// if we can't read back GPU memory but have to
 +#ifdef LIBRW_PS5_EGL
 +	uint32 hdTex;		// upscaled copy that is drawn instead of texid
 +	uint32 hdBytes;
++	bool cutOut;		// alpha is nearly all solid or clear: leaves, fences
 +	uint8 hdScale;		// what hdTex was made for; 0: not looked at yet
 +	bool hdQueued;
 +#endif
  };
  
  struct Gl3Caps
-@@ -283,6 +289,12 @@ extern Gl3Caps gl3Caps;
+@@ -283,6 +290,12 @@ extern Gl3Caps gl3Caps;
  // In most cases that's not an issue, but when it is,
  // this has to be set before the texture is filled:
  extern bool32 needToReadBackTextures;
