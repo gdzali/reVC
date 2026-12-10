@@ -1662,6 +1662,11 @@ extern volatile int ps5Frames, ps5JoyId;
         {
 #ifdef REVC_PS5_TITLE
             ps5Frames++;
+            static int8 loggedLimit = -1;
+            if(loggedLimit != FrontEndMenuManager.m_PrefsFrameLimiter){
+                loggedLimit = FrontEndMenuManager.m_PrefsFrameLimiter;
+                printf("frame limit setting %d (max %d fps), vsync %d\n", loggedLimit, RsGlobal.maxFPS, FrontEndMenuManager.m_PrefsVsync);
+            }
             ps5JoyId = PSGLOBAL(joy1id);
 #endif
             inputEventHandler();

@@ -98,41 +98,36 @@ int __wrap_clock_gettime(clockid_t id, struct timespec *ts)
 
 /* Thread-local addresses never change while their thread lives, and the main
  * thread (the only one that draws) lives as long as the game: remember its.
- * The thread is told apart by the CPU's thread pointer. */
-static uintptr_t emutls_main;
-static struct { void *control, *address; } emutls_cache[256];
+ * It is told apart by its stack: the part just below where it was when the
+ * game started, which is far smaller than any title's main stack. */
+#define MAIN_STACK_PART (192u * 1024)
+static uintptr_t main_stack_low;                /* 0: off */
+static struct { void *control, *address; } emutls_cache[1024];
 
-static inline uintptr_t thread_pointer(void)
-{
-	uintptr_t p;
-	__asm__("movq %%fs:0, %0" : "=r"(p));
-	return p;
-}
-
-static void *other_thread(void *arg)
+static void *other_stack(void *arg)
 {
 	(void)arg;
-	return (void *)thread_pointer();
+	return __builtin_frame_address(0);
 }
 
-/* From the main thread. Stays off unless another thread really has another
- * thread pointer. */
+/* From the main thread, in or just below main(). */
 void revc_fast_tls_init(void)
 {
-	uintptr_t mine = thread_pointer();
+	uintptr_t low = (uintptr_t)__builtin_frame_address(0) + 8192 - MAIN_STACK_PART;
 	pthread_t t;
 	void *other = NULL;
-	if(mine && pthread_create(&t, NULL, other_thread, NULL) == 0 && pthread_join(t, &other) == 0 &&
-	   other && (uintptr_t)other != mine)
-		emutls_main = mine;
-	printf("thread-local cache: %s (%p, other thread %p)\n", emutls_main ? "on" : "off", (void *)mine, other);
+	if(pthread_create(&t, NULL, other_stack, NULL) == 0 && pthread_join(t, &other) == 0 &&
+	   other && (uintptr_t)other - low >= MAIN_STACK_PART)
+		main_stack_low = low;
+	printf("thread-local cache: %s (main stack %p, another thread's %p)\n", main_stack_low ? "on" : "off",
+	       __builtin_frame_address(0), other);
 }
 
 void *__wrap___emutls_get_address(void *control)
 {
-	if(emutls_main == 0 || thread_pointer() != emutls_main)
+	if(main_stack_low == 0 || (uintptr_t)__builtin_frame_address(0) - main_stack_low >= MAIN_STACK_PART)
 		return __real___emutls_get_address(control);
-	unsigned i = ((uintptr_t)control >> 4) & 255;
+	unsigned i = ((uintptr_t)control >> 5) & 1023;
 	if(emutls_cache[i].control != control){
 		emutls_cache[i].address = __real___emutls_get_address(control);
 		emutls_cache[i].control = control;
