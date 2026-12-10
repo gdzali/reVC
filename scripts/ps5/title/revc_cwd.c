@@ -135,6 +135,9 @@ char *__wrap_realpath(const char *path, char *resolved)
 #include <stdio.h>
 #include <dirent.h>
 #include <strings.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <unistd.h>
 
 #define REVC_O_CREAT 0x0200 /* FreeBSD */
 
@@ -176,10 +179,66 @@ static int revc_try_variants(char *abs, char *part)
 	return 0;
 }
 
+/* Exact names of the files in the title folder, one path per line, written by
+ * `deploy.ps1 <ip> titleindex`. Guessing the case can't find names such as
+ * data/maps/oceandn/oceandN.ide. */
+#define REVC_INDEX_ROOT "/app0/"
+static char *revc_index;
+static pthread_once_t revc_index_once = PTHREAD_ONCE_INIT;
+
+static void revc_index_load(void)
+{
+	struct stat st;
+	int fd = __real_open(REVC_INDEX_ROOT "revc_files.txt", O_RDONLY, 0);
+	if(fd < 0){
+		fprintf(stdout, "\nfile index: none (errno %d)\n", errno);
+		return;
+	}
+	if(fstat(fd, &st) == 0 && st.st_size > 0){
+		char *buf = malloc((size_t)st.st_size + 1);
+		size_t len = 0;
+		ssize_t r;
+		while(buf && len < (size_t)st.st_size && (r = read(fd, buf + len, (size_t)st.st_size - len)) > 0)
+			len += (size_t)r;
+		if(buf){
+			buf[len] = '\0';
+			revc_index = buf;
+		}
+		fprintf(stdout, "\nfile index: %zu bytes\n", len);
+	}
+	close(fd);
+}
+
+/* Gives abs the case the index has for it; 0 if it isn't listed. */
+static int revc_index_fix(char *abs)
+{
+	size_t root = strlen(REVC_INDEX_ROOT);
+	if(strncmp(abs, REVC_INDEX_ROOT, root) != 0)
+		return 0;
+	pthread_once(&revc_index_once, revc_index_load);
+	char *rel = abs + root;
+	size_t n = strlen(rel);
+	if(revc_index == NULL || n == 0)
+		return 0;
+	for(const char *line = revc_index; *line; ){
+		size_t len = strcspn(line, "\r\n");
+		/* the path itself, or a folder on the way to a listed file */
+		if(len >= n && (len == n || line[n] == '/') && strncasecmp(line, rel, n) == 0){
+			memcpy(rel, line, n);
+			return 1;
+		}
+		line += len;
+		line += strspn(line, "\r\n");
+	}
+	return 0;
+}
+
 static void revc_fixcase(char *abs)
 {
 	struct stat st;
 	if(abs[0] != '/' || __real_stat(abs, &st) == 0)
+		return;
+	if(revc_index_fix(abs) && __real_stat(abs, &st) == 0)
 		return;
 	char *part = abs + 1;
 	while(*part){
@@ -211,7 +270,7 @@ static void revc_fixcase(char *abs)
 			}
 			if(!found){
 				if(end) *end = '/';
-				if(revc_fixcase_logged++ < 40)
+				if(revc_fixcase_logged++ < 400)
 					fprintf(stdout, "\npath: no match for %s (%s, %d entries: %s)\n",
 						abs, d ? "folder listed" : "folder not readable", entries, seen);
 				return;
@@ -263,7 +322,7 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 {
 	REVC_ABS(path, b);
 	FILE *f = __real_fopen(path_abs, mode);
-	if(f == NULL && mode && mode[0] == 'r' && revc_fixcase_logged++ < 40)
+	if(f == NULL && mode && mode[0] == 'r' && revc_fixcase_logged++ < 400)
 		fprintf(stdout, "\nfopen %s (asked %s, cwd %s) failed: errno %d\n", path_abs, path, revc_cwd, errno);
 	return f;
 }
@@ -286,9 +345,6 @@ int __wrap_rename(const char *from, const char *to)
  * /download0), so folders are read with open + getdents directly. The DIR
  * handed out is our own structure: opendir, readdir and closedir are all
  * wrapped, so nothing else looks inside it. */
-#include <fcntl.h>
-
-#include <unistd.h>
 extern int revc_getdents(int fd, char *buf, int nbytes) __asm__("getdents");
 
 #define REVC_DIR_MAGIC 0x52455644 /* "REVD" */
@@ -298,7 +354,7 @@ struct revc_dir {
 	int fd;
 	int pos, len;
 	struct dirent ent;
-	char buf[16384];
+	char buf[65536]; /* the game folder has 64 KiB blocks; a smaller buffer reads nothing */
 };
 
 static DIR *revc_opendir_abs(const char *abs)
@@ -321,7 +377,7 @@ DIR *__wrap_opendir(const char *path)
 {
 	REVC_ABS(path, b);
 	DIR *d = revc_opendir_abs(path_abs);
-	if(d == NULL && revc_fixcase_logged++ < 40)
+	if(d == NULL && revc_fixcase_logged++ < 400)
 		fprintf(stdout, "\nopendir %s failed: errno %d\n", path_abs, errno);
 	return d;
 }
@@ -337,6 +393,8 @@ struct dirent *__wrap_readdir(DIR *dir)
 		if(d->pos >= d->len){
 			d->len = revc_getdents(d->fd, d->buf, sizeof(d->buf));
 			d->pos = 0;
+			if(d->len < 0 && revc_fixcase_logged++ < 400)
+				fprintf(stdout, "\ngetdents failed: errno %d\n", errno);
 			if(d->len <= 0)
 				return NULL;
 		}

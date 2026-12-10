@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <dirent.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -453,6 +454,18 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 	Check("models/gta3.img", "copy your GTA VC folder here");
 	Check("models/fonts.txd", "copy your GTA VC folder here");
 	Check("TEXT/american.gxt", "reVC gamefiles");
+#ifdef REVC_PS5_TITLE
+	Check("DATA/MAPS/oceandn/oceandn.IDE", "oceandN.ide: run deploy.ps1 <ip> titleindex");
+	{
+		int n = 0;
+		if(DIR *d = opendir("data/maps")) {
+			while(readdir(d))
+				n++;
+			closedir(d);
+		}
+		printf("  folder listing: %d entries in data/maps\n", n);
+	}
+#endif
 	Check("audio", "game audio, optional for a first test");
 	if(Exists("TEXT/turkish.gxt"))
 		printf("  ok       TEXT/turkish.gxt (Turkish available)\n");

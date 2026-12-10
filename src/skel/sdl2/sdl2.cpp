@@ -113,6 +113,7 @@ const char *_psGetUserFilesFolder()
 #else
     static char szUserFiles[256];
 #ifdef REVC_PS5_TITLE
+#include <unistd.h>
     // /app0 is read-only: saves and gta_vc.set live in the title's /download0.
     strcpy(szUserFiles, REVC_PS5_WRITE_DIR "/userfiles");
     mkdir(szUserFiles, 0755);
@@ -1795,6 +1796,18 @@ extern volatile int ps5Frames, ps5JoyId;
                     {
                         if(!WindowIconified)
                             RsEventHandler(rsFRONTENDIDLE, nil);
+
+#ifdef REVC_PS5_TITLE
+                        // Remote testing: with this file in the title folder,
+                        // a new game starts by itself after a few seconds.
+                        {
+                            static int autoStart = access("/app0/revc_autostart.txt", F_OK) == 0 ? 300 : 0;
+                            if(autoStart > 0 && --autoStart == 0){
+                                printf("autostart: starting a new game\n");
+                                FrontEndMenuManager.DoSettingsBeforeStartingAGame();
+                            }
+                        }
+#endif
 
 #ifdef PS2_MENU
                         if ( !FrontEndMenuManager.m_bMenuActive || TheMemoryCard.m_bWantToLoad )
