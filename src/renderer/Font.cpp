@@ -716,6 +716,14 @@ CFont::RenderFontBuffer()
 			}
 			if (!RenderState.bIsShadow)
 				RenderState.color = color;
+#ifdef FIX_BUGS
+			// Text ending with a token (a button icon): don't step over the
+			// terminator, or the next text's state is drawn as characters.
+			if (*pRenderStateBufPointer.pStr == '\0') {
+				pRenderStateBufPointer.pStr--;
+				continue;
+			}
+#endif
 		}
 		wchar c = *pRenderStateBufPointer.pStr;
 		c -= ' ';

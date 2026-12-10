@@ -2813,7 +2813,11 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 	}
 #endif
 
+#ifdef REVC_PS5_TITLE
+	int32 nums = 1;	// only the controller's button is listed
+#else
 	int32 nums = GetNumOfSettingsForAction((e_ControllerAction)action);
+#endif
 
 	int32 sets = 0;
 
