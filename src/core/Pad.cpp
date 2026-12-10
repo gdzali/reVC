@@ -1720,6 +1720,10 @@ void CPad::UpdatePads(void)
 #else
 	CapturePad(0);
 #endif
+#ifdef REVC_PS5_TITLE
+	extern void PS5_TourInput(CControllerState&);
+	PS5_TourInput(GetPad(0)->PCTempJoyState);
+#endif
 
 	// Improve keyboard input latency part 1
 #ifdef FIX_BUGS

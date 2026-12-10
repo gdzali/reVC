@@ -1,0 +1,176 @@
+// Remote frame rate test for the PS5 title (REVC_TOUR=1 in revc_env.txt): once
+// the player has control it stands, walks and drives in quiet and busy places
+// by itself, and logs the frame times of each stop.
+#ifdef REVC_PS5_TITLE
+
+#include "common.h"
+#include "main.h"
+#include "platform.h"
+#include "Automobile.h"
+#include "Camera.h"
+#include "CarCtrl.h"
+#include "Clock.h"
+#include "CutsceneMgr.h"
+#include "Frontend.h"
+#include "ModelIndices.h"
+#include "Pad.h"
+#include "PathFind.h"
+#include "PlayerPed.h"
+#include "Pools.h"
+#include "Streaming.h"
+#include "Timer.h"
+#include "Weather.h"
+#include "World.h"
+
+#include <algorithm>
+#include <stdlib.h>
+
+enum { STAND, WALK, DRIVE };
+
+struct TourStop {
+	const char *name;
+	float x, y;	// 0, 0: stay
+	int hour, weather, what;
+};
+
+static const TourStop stops[] = {
+	{ "start, standing", 0.0f, 0.0f, 12, WEATHER_SUNNY, STAND },
+	{ "start, walking", 0.0f, 0.0f, 12, WEATHER_SUNNY, WALK },
+	{ "Ocean Drive, day, walking", 460.0f, -600.0f, 13, WEATHER_SUNNY, WALK },
+	{ "Ocean View, night, walking", 235.0f, -1275.0f, 22, WEATHER_CLOUDY, WALK },
+	{ "North Point Mall, walking", 460.0f, 1030.0f, 16, WEATHER_SUNNY, WALK },
+	{ "Little Havana, walking", -1000.0f, -550.0f, 12, WEATHER_SUNNY, WALK },
+	{ "Downtown, night, rain, walking", -650.0f, 900.0f, 21, WEATHER_RAINY, WALK },
+	{ "Ocean Drive, day, driving", 460.0f, -600.0f, 13, WEATHER_SUNNY, DRIVE },
+	{ "Downtown, night, rain, driving", -650.0f, 900.0f, 21, WEATHER_RAINY, DRIVE },
+};
+
+#define SETTLE_MS 6000.0
+static float frameMs[16384];
+static int numFrames, stop = -2;
+static double stopStart, lastFrame, controlSince;
+static CVehicle *tourCar;
+
+static void
+Report(const TourStop &s)
+{
+	if(numFrames < 2)
+		return;
+	std::sort(frameMs, frameMs + numFrames);
+	double sum = 0.0, slow = 0.0;
+	int over60 = 0, over30 = 0;
+	for(int i = 0; i < numFrames; i++){
+		sum += frameMs[i];
+		over60 += frameMs[i] > 16.9f;
+		over30 += frameMs[i] > 33.5f;
+	}
+	int worst = Max(1, numFrames/100);
+	for(int i = 0; i < worst; i++)
+		slow += frameMs[numFrames-1 - i];
+	CVector p = FindPlayerCoors();
+	printf("tour: %-32s avg %5.1f fps, 1%% low %5.1f fps, worst %5.1f ms, frames over 16.9 ms %4.1f%%, over 33.5 ms %4.1f%% (%d frames, at %.0f %.0f)\n",
+		s.name, 1000.0*numFrames/sum, 1000.0*worst/slow, frameMs[numFrames-1],
+		100.0*over60/numFrames, 100.0*over30/numFrames, numFrames, p.x, p.y);
+}
+
+static void
+Begin(const TourStop &s)
+{
+	CPlayerPed *ped = FindPlayerPed();
+	CClock::SetGameClock(s.hour, 0);
+	CWeather::ForceWeatherNow(s.weather);
+	if(s.x != 0.0f || s.y != 0.0f){
+		CVector want(s.x, s.y, 10.0f);
+		int node = ThePaths.FindNodeClosestToCoors(want, s.what == DRIVE ? PATH_CAR : PATH_PED, 999999.9f);
+		if(node >= 0){
+			CVector pos = ThePaths.m_pathNodes[node].GetPosition();
+			CTimer::Suspend();
+			CStreaming::LoadScene(pos);
+			if(s.what == DRIVE){
+				CStreaming::RequestModel(MI_ADMIRAL, STREAMFLAGS_DONT_REMOVE);
+				CStreaming::LoadAllRequestedModels(false);
+			}
+			CTimer::Resume();
+			pos.z += 1.5f;
+			if(tourCar)
+				tourCar->Teleport(pos);
+			else
+				ped->Teleport(pos);
+			if(s.what == DRIVE){
+				if(tourCar == nil && CStreaming::HasModelLoaded(MI_ADMIRAL)){
+					tourCar = new CAutomobile(MI_ADMIRAL, MISSION_VEHICLE);
+					tourCar->SetPosition(pos);
+					tourCar->SetOrientation(0.0f, 0.0f, 0.0f);
+					tourCar->bEngineOn = true;
+					CWorld::Add(tourCar);
+					ped->SetObjective(OBJECTIVE_ENTER_CAR_AS_DRIVER, tourCar);
+					ped->WarpPedIntoCar(tourCar);
+				}
+				if(tourCar){
+					// the traffic's own driver steers
+					tourCar->SetStatus(STATUS_PHYSICS);
+					CCarCtrl::JoinCarWithRoadSystem(tourCar);
+					tourCar->AutoPilot.m_nCarMission = MISSION_CRUISE;
+					tourCar->AutoPilot.m_nCruiseSpeed = 25;
+					tourCar->AutoPilot.m_nAntiReverseTimer = CTimer::GetTimeInMilliseconds();
+					tourCar->bEngineOn = true;
+				}
+			}
+			TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
+		}
+	}
+	printf("tour: now at \"%s\"\n", s.name);
+}
+
+// After each shown frame
+void
+PS5_TourFrame(void)
+{
+	if(stop == -2){
+		const char *e = getenv("REVC_TOUR");
+		stop = e && e[0] == '1' ? -1 : (int)ARRAY_SIZE(stops);
+	}
+	if(stop >= (int)ARRAY_SIZE(stops))
+		return;
+	double now = psTimer();
+	double ms = now - lastFrame;
+	lastFrame = now;
+	CPlayerPed *ped = FindPlayerPed();
+	if(stop < 0){
+		// the player has had control for five seconds
+		if(ped == nil || CCutsceneMgr::IsRunning() || CPad::GetPad(0)->ArePlayerControlsDisabled() || TheCamera.m_WideScreenOn ||
+		   FrontEndMenuManager.m_bMenuActive || CTimer::GetTimeInMilliseconds() < 20000)
+			controlSince = now;
+		if(now - controlSince < 5000.0)
+			return;
+	}else{
+		if(ped)
+			ped->m_fHealth = 100.0f;
+		if(tourCar)
+			tourCar->m_fHealth = 1000.0f;
+		double t = now - stopStart;
+		if(t > SETTLE_MS && numFrames < (int)ARRAY_SIZE(frameMs))
+			frameMs[numFrames++] = ms;
+		if(t < SETTLE_MS + (stops[stop].what == DRIVE ? 40000.0 : 15000.0))
+			return;
+		Report(stops[stop]);
+	}
+	numFrames = 0;
+	if(++stop < (int)ARRAY_SIZE(stops))
+		Begin(stops[stop]);
+	else
+		printf("tour: done\n");
+	stopStart = lastFrame = psTimer();
+}
+
+// Left stick forward, the camera slowly turning: he walks in wide circles
+void
+PS5_TourInput(CControllerState &state)
+{
+	if(stop < 0 || stop >= (int)ARRAY_SIZE(stops) || stops[stop].what != WALK)
+		return;
+	state.LeftStickY = -128;
+	state.RightStickX = 30;
+}
+
+#endif

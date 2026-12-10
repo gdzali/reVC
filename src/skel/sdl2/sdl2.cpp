@@ -1931,7 +1931,13 @@ extern volatile int ps5Frames, ps5JoyId;
                         {
                             FrontEndMenuManager.ApplyFrameLimit();
 							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
+                            {
                                 RsEventHandler(rsIDLE, (void *)TRUE);
+#ifdef REVC_PS5_TITLE
+                                extern void PS5_TourFrame(void);
+                                PS5_TourFrame();
+#endif
+                            }
                         }
                         break;
                     }
