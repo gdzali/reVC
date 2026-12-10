@@ -12,6 +12,7 @@
 #include "Clock.h"
 #include "CutsceneMgr.h"
 #include "Frontend.h"
+#include "Hud.h"
 #include "ModelIndices.h"
 #include "Pad.h"
 #include "PathFind.h"
@@ -47,6 +48,7 @@ static const TourStop stops[] = {
 
 #define SETTLE_MS 6000.0
 static float frameMs[16384];
+static bool photos;
 static int numFrames, stop = -2;
 volatile int ps5TourStop = -1;	// for the video's captions
 static double stopStart, lastFrame, controlSince;
@@ -129,7 +131,8 @@ PS5_TourFrame(void)
 {
 	if(stop == -2){
 		const char *e = getenv("REVC_TOUR");
-		stop = e && e[0] == '1' ? -1 : (int)ARRAY_SIZE(stops);
+		photos = e && e[0] == '2';	// no HUD, for pictures
+		stop = e && (e[0] == '1' || photos) ? -1 : (int)ARRAY_SIZE(stops);
 	}
 	if(stop >= (int)ARRAY_SIZE(stops))
 		return;
@@ -156,6 +159,8 @@ PS5_TourFrame(void)
 			return;
 		Report(stops[stop]);
 	}
+	if(photos)
+		CHud::m_Wants_To_Draw_Hud = false;
 	numFrames = 0;
 	if(++stop < (int)ARRAY_SIZE(stops))
 		Begin(stops[stop]);
