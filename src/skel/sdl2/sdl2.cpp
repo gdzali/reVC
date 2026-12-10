@@ -150,6 +150,10 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef REVC_PS5_TITLE
+    extern volatile int ps5Shown;
+    ps5Shown++;
+#endif
 #ifdef LEGACY_MENU_OPTIONS
     // A 120 fps cap can't be reached while waiting for a 60 Hz vsync
     if ((FrontEndMenuManager.m_PrefsVsync && FrontEndMenuManager.m_PrefsFrameLimiter != CMenuManager::FRAMELIMIT_120)

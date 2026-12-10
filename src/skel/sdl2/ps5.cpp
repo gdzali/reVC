@@ -58,6 +58,15 @@ RawLogf(const char *fmt, ...)
 	RawLog(buf);
 }
 
+// Is v inside this program's code, going by main's address? (a title is loaded
+// at 4 MiB, so "main - 48 MiB" would wrap around)
+static bool
+IsCodeAddress(uintptr_t v, uintptr_t base)
+{
+	uintptr_t low = base > (48 << 20) ? base - (48 << 20) : 0x400000;
+	return v > low && v < base + (48 << 20);
+}
+
 static void
 CrashHandler(int sig, siginfo_t *si, void *ucv)
 {
@@ -96,7 +105,7 @@ CrashHandler(int sig, siginfo_t *si, void *ucv)
 	for(int i = 0; i < 512 && found < 24; i++) {
 		uintptr_t v = rsp[i];
 		// reVC.elf is about 11 MB: keep values near main's code
-		if(v > base - (48 << 20) && v < base + (48 << 20)) {
+		if(IsCodeAddress(v, base)) {
 			RawLogf("***   %p  main%+lld\n", (void *)v, (long long)(v - base));
 			found++;
 		}
@@ -439,7 +448,7 @@ StackDumpHandler(int sig)
 	int found = 0;
 	for(int i = 0; i < 4096 && found < 40; i++) {
 		uintptr_t v = sp[i];
-		if(v > base - (48 << 20) && v < base + (48 << 20)) {
+		if(IsCodeAddress(v, base)) {
 			RawLogf("***   %p  main%+lld\n", (void *)v, (long long)(v - base));
 			found++;
 		}
@@ -447,7 +456,7 @@ StackDumpHandler(int sig)
 }
 
 extern "C" char revc_last_path[256];
-volatile int ps5Frames, ps5JoyId = -1;
+volatile int ps5Frames, ps5Shown, ps5JoyId = -1;
 
 // Sampling profiler, remote testing only (REVC_PROFILE=1 in revc_env.txt):
 // each connection to TCP 9032 interrupts the main thread about 1000 times a
@@ -471,7 +480,7 @@ ProfHandler(int, siginfo_t *, void *ucv)
 	uintptr_t *sp = (uintptr_t *)((uintptr_t *)ucv)[0xf8 / 8];
 	int d = 1;
 	for(int i = 0; i < 700 && d < PROF_DEPTH; i++)
-		if(sp[i] > base - (48 << 20) && sp[i] < base + (48 << 20))
+		if(IsCodeAddress(sp[i], base))
 			out[d++] = sp[i];
 	while(d < PROF_DEPTH)
 		out[d++] = 0;
@@ -508,13 +517,13 @@ ProfServer(void *)
 			continue;
 		char line[PROF_DEPTH * 18 + 8];
 		profCount = 0;
-		int frames = ps5Frames;
+		int frames = ps5Shown;
 		for(int i = 0; i < 10000; i++){
 			pthread_kill(ps5MainThread, SIGUSR1);
 			usleep(1000);
 		}
 		int n = profCount;
-		snprintf(line, sizeof(line), "main %llx samples %d frames %d\n", (unsigned long long)(uintptr_t)&main, n, ps5Frames - frames);
+		snprintf(line, sizeof(line), "main %llx samples %d frames %d\n", (unsigned long long)(uintptr_t)&main, n, ps5Shown - frames);
 		send(c, line, strlen(line), 0);
 		for(int i = 0; i < n; i++){
 			int len = 0;
@@ -561,7 +570,7 @@ Watchdog(void *)
 		sleep(1);
 		if(++seconds % 5 == 0)
 			RawLogf("\n[alive] %d s, stage %d, frames %d, pad %d, last file %s\n", seconds, ps5StageCount,
-				ps5Frames, ps5JoyId, revc_last_path);
+				ps5Shown, ps5JoyId, revc_last_path);
 		int n = ps5StageCount;
 		if(n != last) {
 			last = n;

@@ -665,6 +665,221 @@ index 6a4c8dd..440e514 100644
  		if (display_name == nil)
  			return 0;
  		strncpy(((SubSystemInfo*)arg)->name, display_name, sizeof(SubSystemInfo::name));
+diff --git a/src/gl/gl3immed.cpp b/src/gl/gl3immed.cpp
+index b66b7e5..a341fd4 100644
+--- a/src/gl/gl3immed.cpp
++++ b/src/gl/gl3immed.cpp
+@@ -50,6 +50,34 @@ static int primTypeMap[] = {
+ 	GL_POINTS
+ };
+ 
++#ifdef LIBRW_PS5_EGL
++// Strips and fans as a triangle list, the only kind the PS5 driver batches.
++// indices can be nil for 0, 1, 2... Returns nil if the list is drawn as it is.
++static uint16 *listIndices;
++static int32 listSpace;
++
++static uint16*
++makeTriList(PrimitiveType primType, const uint16 *indices, int32 num, int32 *numOut)
++{
++	if(primType != PRIMTYPETRISTRIP && primType != PRIMTYPETRIFAN)
++		return nil;
++	if(listSpace < num*3){
++		listSpace = num*3 + 256;
++		listIndices = (uint16*)realloc(listIndices, listSpace*sizeof(uint16));
++	}
++	int32 n = 0;
++	for(int32 i = 2; i < num; i++){
++		int32 a = primType == PRIMTYPETRIFAN ? 0 : (i & 1 ? i-1 : i-2);
++		int32 b = primType == PRIMTYPETRIFAN ? i-1 : (i & 1 ? i-2 : i-1);
++		listIndices[n++] = indices ? indices[a] : a;
++		listIndices[n++] = indices ? indices[b] : b;
++		listIndices[n++] = indices ? indices[i] : i;
++	}
++	*numOut = n;
++	return listIndices;
++}
++#endif
++
+ void
+ openIm2D(void)
+ {
+@@ -128,13 +156,24 @@ im2DSetXform(void)
+ void
+ im2DRenderPrimitive(PrimitiveType primType, void *vertices, int32 numVertices)
+ {
++#ifdef LIBRW_PS5_EGL
++	int32 numList;
++	if(uint16 *list = makeTriList(primType, nil, numVertices, &numList)){
++		im2DRenderIndexedPrimitive(PRIMTYPETRILIST, vertices, numVertices, list, numList);
++		return;
++	}
++#endif
+ #ifdef RW_GL_USE_VAOS
+ 	glBindVertexArray(im2DVao);
+ #endif
+ 
+ 	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
++#ifdef LIBRW_PS5_EGL
++	glBufferData(GL_ARRAY_BUFFER, numVertices*sizeof(Im2DVertex), vertices, GL_STREAM_DRAW);
++#else
+ 	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
+ 	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im2DVertex), vertices);
++#endif
+ 
+ 	if(im2dOverrideShader)
+ 		im2dOverrideShader->use();
+@@ -158,17 +197,33 @@ im2DRenderIndexedPrimitive(PrimitiveType primType,
+ 	void *vertices, int32 numVertices,
+ 	void *indices, int32 numIndices)
+ {
++#ifdef LIBRW_PS5_EGL
++	int32 numList;
++	if(uint16 *list = makeTriList(primType, (uint16*)indices, numIndices, &numList)){
++		primType = PRIMTYPETRILIST;
++		indices = list;
++		numIndices = numList;
++	}
++#endif
+ #ifdef RW_GL_USE_VAOS
+ 	glBindVertexArray(im2DVao);
+ #endif
+ 
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im2DIbo);
++#ifdef LIBRW_PS5_EGL
++	glBufferData(GL_ELEMENT_ARRAY_BUFFER, numIndices*2, indices, GL_STREAM_DRAW);
++#else
+ 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
+ 	glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, numIndices*2, indices);
++#endif
+ 
+ 	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
++#ifdef LIBRW_PS5_EGL
++	glBufferData(GL_ARRAY_BUFFER, numVertices*sizeof(Im2DVertex), vertices, GL_STREAM_DRAW);
++#else
+ 	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
+ 	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im2DVertex), vertices);
++#endif
+ 
+ 	if(im2dOverrideShader)
+ 		im2dOverrideShader->use();
+@@ -274,8 +329,12 @@ im3DTransform(void *vertices, int32 numVertices, Matrix *world, uint32 flags)
+ #endif
+ 
+ 	glBindBuffer(GL_ARRAY_BUFFER, im3DVbo);
++#ifdef LIBRW_PS5_EGL
++	glBufferData(GL_ARRAY_BUFFER, numVertices*sizeof(Im3DVertex), vertices, GL_STREAM_DRAW);
++#else
+ 	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im3DVertex), nil, GL_STREAM_DRAW);
+ 	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im3DVertex), vertices);
++#endif
+ #ifndef RW_GL_USE_VAOS
+ 	setAttribPointers(im3dattribDesc, 4);
+ #endif
+@@ -287,6 +346,13 @@ im3DRenderPrimitive(PrimitiveType primType)
+ {
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
+ 
++#ifdef LIBRW_PS5_EGL
++	int32 numList;
++	if(uint16 *list = makeTriList(primType, nil, num3DVertices, &numList)){
++		im3DRenderIndexedPrimitive(PRIMTYPETRILIST, list, numList);
++		return;
++	}
++#endif
+ 	flushCache();
+ 	glDrawArrays(primTypeMap[primType], 0, num3DVertices);
+ }
+@@ -294,9 +360,21 @@ im3DRenderPrimitive(PrimitiveType primType)
+ void
+ im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndices)
+ {
++#ifdef LIBRW_PS5_EGL
++	int32 numList;
++	if(uint16 *list = makeTriList(primType, (uint16*)indices, numIndices, &numList)){
++		primType = PRIMTYPETRILIST;
++		indices = list;
++		numIndices = numList;
++	}
++#endif
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
++#ifdef LIBRW_PS5_EGL
++	glBufferData(GL_ELEMENT_ARRAY_BUFFER, numIndices*2, indices, GL_STREAM_DRAW);
++#else
+ 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
+ 	glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, numIndices*2, indices);
++#endif
+ 
+ 	flushCache();
+ 	glDrawElements(primTypeMap[primType], numIndices,
+diff --git a/src/gl/gl3pipe.cpp b/src/gl/gl3pipe.cpp
+index 4df0b7c..ddd56b1 100644
+--- a/src/gl/gl3pipe.cpp
++++ b/src/gl/gl3pipe.cpp
+@@ -47,6 +47,25 @@ destroyNativeData(void *object, int32, int32)
+ 	return object;
+ }
+ 
++#ifdef LIBRW_PS5_EGL
++// The PS5 driver only batches triangle lists: every strip is submitted alone
++// and waited for, which costs a frame more time than anything else.
++static uint32
++stripToList(uint16 *out, const uint16 *in, uint32 num)
++{
++	uint32 n = 0;
++	for(uint32 i = 2; i < num; i++){
++		uint16 a = in[i-2], b = in[i-1], c = in[i];
++		if(a == b || b == c || a == c)
++			continue;	// joins two strips
++		out[n++] = i & 1 ? b : a;
++		out[n++] = i & 1 ? a : b;
++		out[n++] = c;
++	}
++	return n;
++}
++#endif
++
+ static InstanceDataHeader*
+ instanceMesh(rw::ObjPipeline *rwpipe, Geometry *geo)
+ {
+@@ -60,6 +79,13 @@ instanceMesh(rw::ObjPipeline *rwpipe, Geometry *geo)
+ 	header->primType = meshh->flags == 1 ? GL_TRIANGLE_STRIP : GL_TRIANGLES;
+ 	header->totalNumVertex = geo->numVertices;
+ 	header->totalNumIndex = meshh->totalIndices;
++#ifdef LIBRW_PS5_EGL
++	bool strips = header->primType == GL_TRIANGLE_STRIP;
++	if(strips){
++		header->primType = GL_TRIANGLES;
++		header->totalNumIndex *= 3;
++	}
++#endif
+ 	header->inst = rwNewT(InstanceData, header->numMeshes, MEMDUR_EVENT | ID_GEOMETRY);
+ 
+ 	header->indexBuffer = rwNewT(uint16, header->totalNumIndex, MEMDUR_EVENT | ID_GEOMETRY);
+@@ -75,6 +101,12 @@ instanceMesh(rw::ObjPipeline *rwpipe, Geometry *geo)
+ 		inst->vertexAlpha = 0;
+ 		inst->program = 0;
+ 		inst->offset = offset;
++#ifdef LIBRW_PS5_EGL
++		if(strips)
++			inst->numIndex = stripToList(header->indexBuffer + inst->offset/2,
++				mesh->indices, mesh->numIndices);
++		else
++#endif
+ 		memcpy((uint8*)header->indexBuffer + inst->offset,
+ 		       mesh->indices, inst->numIndex*2);
+ 		offset += inst->numIndex*2;
+@@ -82,6 +114,10 @@ instanceMesh(rw::ObjPipeline *rwpipe, Geometry *geo)
+ 		inst++;
+ 	}
+ 
++#ifdef LIBRW_PS5_EGL
++	header->totalNumIndex = offset/2;
++#endif
++
+ 	header->vertexBuffer = nil;
+ 	header->numAttribs = 0;
+ 	header->attribDesc = nil;
 diff --git a/src/gl/gl3raster.cpp b/src/gl/gl3raster.cpp
 index b7c3941..5167e49 100644
 --- a/src/gl/gl3raster.cpp
