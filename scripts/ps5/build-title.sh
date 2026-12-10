@@ -87,7 +87,7 @@ crt="$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a"
 
 cat > "$stage/.env" <<EOF
 APP_STATIC_ARCHIVES=vendor/librevc_group.a
-APP_WRAP_SYMBOLS=malloc calloc realloc free posix_memalign malloc_usable_size chdir getcwd realpath open fopen freopen stat lstat access opendir readdir closedir mkdir rmdir unlink remove rename clock_gettime __emutls_get_address
+APP_WRAP_SYMBOLS=malloc calloc realloc free posix_memalign malloc_usable_size chdir getcwd realpath open fopen freopen stat lstat access opendir readdir closedir mkdir rmdir unlink remove rename clock_gettime __emutls_get_address sceAgcGetRegisterDefaults
 USE_CCACHE=0
 EOF
 

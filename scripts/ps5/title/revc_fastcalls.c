@@ -134,3 +134,29 @@ void *__wrap___emutls_get_address(void *control)
 	}
 	return emutls_cache[i].address;
 }
+
+/* The console's table of default register values. The runtime asks for it on
+ * every draw, and each time the library makes several kernel calls (30% of the
+ * main thread's time) to return the same pointer. Remembered once the same
+ * answer came back a hundred times in a row. */
+void *__real_sceAgcGetRegisterDefaults(void);
+
+void *__wrap_sceAgcGetRegisterDefaults(void)
+{
+	static void *table, *cached;
+	static int same;
+	void *c = __atomic_load_n(&cached, __ATOMIC_ACQUIRE);
+	if(c)
+		return c;
+	void *t = __real_sceAgcGetRegisterDefaults();
+	if(t == NULL || t != table){
+		if(table)
+			printf("register defaults moved: %p -> %p after %d calls\n", table, t, same);
+		table = t;
+		same = 0;
+	}else if(++same == 100){
+		printf("register defaults at %p, remembered\n", t);
+		__atomic_store_n(&cached, t, __ATOMIC_RELEASE);
+	}
+	return t;
+}
