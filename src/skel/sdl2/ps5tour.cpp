@@ -18,6 +18,7 @@
 #include "PathFind.h"
 #include "PlayerPed.h"
 #include "Pools.h"
+#include "RwHelper.h"
 #include "Streaming.h"
 #include "Text.h"
 #include "Timer.h"
@@ -33,6 +34,7 @@ struct TourStop {
 	const char *name;
 	float x, y;	// 0, 0: stay
 	int hour, weather, what;
+	bool onePass;	// without the PS2 alpha test, which draws see-through things twice
 };
 
 static const TourStop stops[] = {
@@ -45,6 +47,8 @@ static const TourStop stops[] = {
 	{ "Downtown, night, rain, walking", -650.0f, 900.0f, 21, WEATHER_RAINY, WALK },
 	{ "Ocean Drive, day, driving", 460.0f, -600.0f, 13, WEATHER_SUNNY, DRIVE },
 	{ "Downtown, night, rain, driving", -650.0f, 900.0f, 21, WEATHER_RAINY, DRIVE },
+	{ "Ocean Drive, driving, one pass", 460.0f, -600.0f, 13, WEATHER_SUNNY, DRIVE, true },
+	{ "Downtown, driving, one pass", -650.0f, 900.0f, 21, WEATHER_RAINY, DRIVE, true },
 };
 
 #define SETTLE_MS 6000.0
@@ -232,10 +236,14 @@ PS5_TourFrame(void)
 	if(photos)
 		CHud::m_Wants_To_Draw_Hud = false;
 	numFrames = 0;
-	if(++stop < (int)ARRAY_SIZE(stops))
+	static bool twoPass = gPS2alphaTest;
+	if(++stop < (int)ARRAY_SIZE(stops)){
+		gPS2alphaTest = twoPass && !stops[stop].onePass;
 		Begin(stops[stop]);
-	else
+	}else{
+		gPS2alphaTest = twoPass;
 		printf("tour: done\n");
+	}
 	ps5TourStop = stop;
 	stopStart = lastFrame = psTimer();
 }
