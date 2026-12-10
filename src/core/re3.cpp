@@ -119,6 +119,7 @@ void LangTurSelect(int8 action)
 {
 	if (action == FEOPTION_ACTION_SELECT) {
 		FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_TURKISH;
+		FrontEndMenuManager.m_PrefsShowSubtitles = true;	// the speech is English only
 		FrontEndMenuManager.m_bFrontEnd_ReloadObrTxtGxt = true;
 		FrontEndMenuManager.InitialiseChangedLanguageSettings();
 		FrontEndMenuManager.SaveSettings();

@@ -572,5 +572,11 @@ Helikopteri gitmek istedigin yone egmek icin ~h~~k~~VEHICLE_TURRETUP~~w~ ve ~h~~
 [PLANE_4]
 Hizlanmak icin sag analog cubugu kullan. Yukselmek icin sol analog cubugu geri cek, alcalmak icin ileri it. Donmek icin saga ve sola cek.
 
+[FEM_VSC]
+DIKEY ESITLEME
+
+[FEM_FRM]
+KARE HIZI SINIRI
+
 [DUMMY]
 LAST LABEL IS NOT COMPILED
