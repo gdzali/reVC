@@ -10,6 +10,9 @@ long _dwOperatingSystemVersion;
 #include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <unordered_map>
 
 #include "common.h"
@@ -113,7 +116,6 @@ const char *_psGetUserFilesFolder()
 #else
     static char szUserFiles[256];
 #ifdef REVC_PS5_TITLE
-#include <unistd.h>
     // /app0 is read-only: saves and gta_vc.set live in the title's /download0.
     strcpy(szUserFiles, REVC_PS5_WRITE_DIR "/userfiles");
     mkdir(szUserFiles, 0755);
