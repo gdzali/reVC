@@ -577,7 +577,7 @@ CMenuManager::Initialise(void)
 	m_nCurrOption = 0;
 	m_nOptionHighlightTransitionBlend = 0;
 	CentreMousePointer();
-#ifdef GTA_HANDHELD
+#if defined GTA_HANDHELD || defined REVC_PS5_TITLE
 	m_bShowMouse = false;
 #else
 	m_bShowMouse = true;
@@ -2525,6 +2525,9 @@ CMenuManager::DrawBackground(bool transitionCall)
 		}
 	}
 
+#ifdef REVC_PS5_TITLE
+	m_bShowMouse = false;	// controller only
+#endif
 	if (m_bShowMouse) {
 		CRect mouse(0.0f, 0.0f, MENU_X(35.0f), MENU_Y(35.0f));
 		CRect shad(MENU_X(10.0f), MENU_Y(3.0f), MENU_X(45.0f), MENU_Y(38.0f));

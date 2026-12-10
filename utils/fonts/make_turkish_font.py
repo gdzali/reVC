@@ -243,6 +243,19 @@ def build(src_path, out_path, preview_dir=None):
                 if letter.islower() or mark == "dotless":
                     continue
                 make_letter(tex, find_new_character(code - 32), find_new_character(ord(base) - 32), mark)
+            # Its I has a dot. The dotless one gets a slot of its own (see
+            # CFont::FindNewCharacter): as tall as the other capitals, the gap filled.
+            src, dst = Cell(tex, find_new_character(ord("I") - 32)), Cell(tex, 192)
+            _, top, _, bottom = src.bbox()
+            full = src.a[(bottom + top) // 2]
+            for y in range(dst.h):
+                dst.a[y] = src.a[y][:] if y < src.h else [0] * dst.w
+                if top < y < bottom and max(src.a[y]) < 250:
+                    dst.a[y] = full[:]
+                # the rows around the gap are half faded
+                elif top < y < bottom and sum(src.a[y]) < 0.9 * sum(full):
+                    dst.a[y] = full[:]
+            dst.store()
     txdfont.write_txd(out_path, textures)
     if preview_dir:
         os.makedirs(preview_dir, exist_ok=True)

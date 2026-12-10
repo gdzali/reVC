@@ -1211,6 +1211,29 @@ CFont::GetTextRect(CRect *rect, float xstart, float ystart, wchar *s)
 	}
 }
 
+#ifdef MORE_LANGUAGES
+// The letters fonts_t.txd draws over other ones are as wide as their base letter
+wchar
+CFont::TurkishSizeIndex(wchar c)
+{
+	if (LanguageSet != FONT_LANGSET_TURKISH)
+		return c;
+	switch (c) {
+	case 102: return 'S' - 32;
+	case 106: return 'I' - 32;
+	case 110: return 'G' - 32;
+	case 125: return 's' - 32;
+	case 129: return 'i' - 32;
+	case 133: return 'g' - 32;
+	// heading font
+	case 187: return 'S' - 32 + 122;
+	case 191: case 192: return 'I' - 32 + 122;
+	case 195: return 'G' - 32 + 122;
+	}
+	return c;
+}
+#endif
+
 float
 CFont::GetCharacterWidth(wchar c)
 {
@@ -1240,7 +1263,7 @@ CFont::GetCharacterWidth(wchar c)
 	}
 
 	else if (RenderState.proportional)
-		return Size[SizeSet()][RenderState.style][c];
+		return Size[SizeSet()][RenderState.style][TurkishSizeIndex(c)];
 	else
 		return Size[SizeSet()][RenderState.style][209];
 #else
@@ -1287,7 +1310,7 @@ CFont::GetCharacterSize(wchar c)
 		if (Details.bFontHalfTexture)
 			c = FindNewCharacter(c);
 		if (Details.proportional)
-			return Size[SizeSet()][Details.style][c] * Details.scaleX;
+			return Size[SizeSet()][Details.style][TurkishSizeIndex(c)] * Details.scaleX;
 		else
 			return Size[SizeSet()][Details.style][209] * Details.scaleX;
 	}
@@ -1935,6 +1958,10 @@ CFont::SetDropShadowPosition(int16 pos)
 
 wchar CFont::FindNewCharacter(wchar c)
 {
+#ifdef MORE_LANGUAGES
+	// the heading font's I has a dot: both dotless ones get a glyph of their own
+	if (LanguageSet == FONT_LANGSET_TURKISH && (c == 'I' - 32 || c == 129)) return 192;
+#endif
 	if (c >= 16 && c <= 26) return c + 128;
 	if (c >= 8 && c <= 9) return c + 86;
 	if (c == 4) return c + 89;
