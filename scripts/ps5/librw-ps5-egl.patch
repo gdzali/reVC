@@ -666,14 +666,69 @@ index 6a4c8dd..440e514 100644
  			return 0;
  		strncpy(((SubSystemInfo*)arg)->name, display_name, sizeof(SubSystemInfo::name));
 diff --git a/src/gl/gl3immed.cpp b/src/gl/gl3immed.cpp
-index b66b7e5..a341fd4 100644
+index b66b7e5..5f9bb66 100644
 --- a/src/gl/gl3immed.cpp
 +++ b/src/gl/gl3immed.cpp
-@@ -50,6 +50,34 @@ static int primTypeMap[] = {
+@@ -50,6 +50,89 @@ static int primTypeMap[] = {
  	GL_POINTS
  };
  
 +#ifdef LIBRW_PS5_EGL
++// Vertices and indices of immediate draws go into a ring of buffers, each part
++// written once per lap: rewriting one small buffer would make the driver wait
++// until the GPU has finished with it.
++struct StreamRing {
++	GLenum target;
++	uint32 size;
++	GLuint buffers[4];
++	uint32 cur, pos;
++};
++static StreamRing vertexRing = { GL_ARRAY_BUFFER, 4<<20 };
++static StreamRing indexRing = { GL_ELEMENT_ARRAY_BUFFER, 1<<20 };
++
++// Leaves the buffer bound. Returns where the data is, in elements of stride.
++static uint32
++streamData(StreamRing *ring, const void *data, uint32 num, uint32 stride)
++{
++	uint32 bytes = num*stride;
++	if(ring->buffers[0] == 0){
++		glGenBuffers(nelem(ring->buffers), ring->buffers);
++		for(uint32 i = 0; i < nelem(ring->buffers); i++){
++			glBindBuffer(ring->target, ring->buffers[i]);
++			glBufferData(ring->target, ring->size, nil, GL_STREAM_DRAW);
++		}
++		ring->cur = ring->pos = 0;
++	}
++	uint32 start = (ring->pos + stride-1)/stride;
++	bool next = start*stride + bytes > ring->size;
++	if(next){
++		ring->cur = (ring->cur+1) % nelem(ring->buffers);
++		start = 0;
++	}
++	glBindBuffer(ring->target, ring->buffers[ring->cur]);
++	if(bytes == 0)
++		return start;
++	assert(bytes <= ring->size);
++	// a buffer's first write waits for its last lap, the others can't overlap
++	void *dst = glMapBufferRange(ring->target, start*stride, bytes,
++		GL_MAP_WRITE_BIT | (next ? 0 : GL_MAP_UNSYNCHRONIZED_BIT));
++	if(dst){
++		memcpy(dst, data, bytes);
++		glUnmapBuffer(ring->target);
++	}else
++		glBufferSubData(ring->target, start*stride, bytes, data);
++	ring->pos = start*stride + bytes;
++	return start;
++}
++
++static void
++closeStream(StreamRing *ring)
++{
++	if(ring->buffers[0])
++		glDeleteBuffers(nelem(ring->buffers), ring->buffers);
++	ring->buffers[0] = 0;
++}
++
 +// Strips and fans as a triangle list, the only kind the PS5 driver batches.
 +// indices can be nil for 0, 1, 2... Returns nil if the list is drawn as it is.
 +static uint16 *listIndices;
@@ -704,7 +759,18 @@ index b66b7e5..a341fd4 100644
  void
  openIm2D(void)
  {
-@@ -128,13 +156,24 @@ im2DSetXform(void)
+@@ -83,6 +166,10 @@ closeIm2D(void)
+ {
+ 	glDeleteBuffers(1, &im2DIbo);
+ 	glDeleteBuffers(1, &im2DVbo);
++#ifdef LIBRW_PS5_EGL
++	closeStream(&vertexRing);
++	closeStream(&indexRing);
++#endif
+ #ifdef RW_GL_USE_VAOS
+ 	glDeleteVertexArrays(1, &im2DVao);
+ #endif
+@@ -128,13 +215,24 @@ im2DSetXform(void)
  void
  im2DRenderPrimitive(PrimitiveType primType, void *vertices, int32 numVertices)
  {
@@ -719,17 +785,29 @@ index b66b7e5..a341fd4 100644
  	glBindVertexArray(im2DVao);
  #endif
  
- 	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
 +#ifdef LIBRW_PS5_EGL
-+	glBufferData(GL_ARRAY_BUFFER, numVertices*sizeof(Im2DVertex), vertices, GL_STREAM_DRAW);
++	uint32 firstVertex = streamData(&vertexRing, vertices, numVertices, sizeof(Im2DVertex));
 +#else
+ 	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
  	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
  	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im2DVertex), vertices);
 +#endif
  
  	if(im2dOverrideShader)
  		im2dOverrideShader->use();
-@@ -158,17 +197,33 @@ im2DRenderIndexedPrimitive(PrimitiveType primType,
+@@ -147,7 +245,11 @@ im2DRenderPrimitive(PrimitiveType primType, void *vertices, int32 numVertices)
+ 	im2DSetXform();
+ 
+ 	flushCache();
++#ifdef LIBRW_PS5_EGL
++	glDrawArrays(primTypeMap[primType], firstVertex, numVertices);
++#else
+ 	glDrawArrays(primTypeMap[primType], 0, numVertices);
++#endif
+ #ifndef RW_GL_USE_VAOS
+ 	disableAttribPointers(im2dattribDesc, 3);
+ #endif
+@@ -158,17 +260,33 @@ im2DRenderIndexedPrimitive(PrimitiveType primType,
  	void *vertices, int32 numVertices,
  	void *indices, int32 numIndices)
  {
@@ -745,38 +823,63 @@ index b66b7e5..a341fd4 100644
  	glBindVertexArray(im2DVao);
  #endif
  
- 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im2DIbo);
 +#ifdef LIBRW_PS5_EGL
-+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, numIndices*2, indices, GL_STREAM_DRAW);
++	uint32 firstIndex = streamData(&indexRing, indices, numIndices, 2);
 +#else
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im2DIbo);
  	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
  	glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, numIndices*2, indices);
 +#endif
  
- 	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
 +#ifdef LIBRW_PS5_EGL
-+	glBufferData(GL_ARRAY_BUFFER, numVertices*sizeof(Im2DVertex), vertices, GL_STREAM_DRAW);
++	uint32 firstVertex = streamData(&vertexRing, vertices, numVertices, sizeof(Im2DVertex));
 +#else
+ 	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
  	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
  	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im2DVertex), vertices);
 +#endif
  
  	if(im2dOverrideShader)
  		im2dOverrideShader->use();
-@@ -274,8 +329,12 @@ im3DTransform(void *vertices, int32 numVertices, Matrix *world, uint32 flags)
+@@ -181,8 +299,13 @@ im2DRenderIndexedPrimitive(PrimitiveType primType,
+ 	im2DSetXform();
+ 
+ 	flushCache();
++#ifdef LIBRW_PS5_EGL
++	glDrawElementsBaseVertex(primTypeMap[primType], numIndices,
++	               GL_UNSIGNED_SHORT, (void*)(uintptr)(firstIndex*2), firstVertex);
++#else
+ 	glDrawElements(primTypeMap[primType], numIndices,
+ 	               GL_UNSIGNED_SHORT, nil);
++#endif
+ #ifndef RW_GL_USE_VAOS
+ 	disableAttribPointers(im2dattribDesc, 3);
+ #endif
+@@ -208,6 +331,9 @@ static uint32 im3DVbo, im3DIbo;
+ static uint32 im3DVao;
+ #endif
+ static int32 num3DVertices;	// not actually needed here
++#ifdef LIBRW_PS5_EGL
++static uint32 first3DVertex;
++#endif
+ 
+ void
+ openIm3D(void)
+@@ -273,9 +399,13 @@ im3DTransform(void *vertices, int32 numVertices, Matrix *world, uint32 flags)
+ 	glBindVertexArray(im2DVao);
  #endif
  
- 	glBindBuffer(GL_ARRAY_BUFFER, im3DVbo);
 +#ifdef LIBRW_PS5_EGL
-+	glBufferData(GL_ARRAY_BUFFER, numVertices*sizeof(Im3DVertex), vertices, GL_STREAM_DRAW);
++	first3DVertex = streamData(&vertexRing, vertices, numVertices, sizeof(Im3DVertex));
 +#else
+ 	glBindBuffer(GL_ARRAY_BUFFER, im3DVbo);
  	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im3DVertex), nil, GL_STREAM_DRAW);
  	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im3DVertex), vertices);
 +#endif
  #ifndef RW_GL_USE_VAOS
  	setAttribPointers(im3dattribDesc, 4);
  #endif
-@@ -287,6 +346,13 @@ im3DRenderPrimitive(PrimitiveType primType)
+@@ -287,20 +417,48 @@ im3DRenderPrimitive(PrimitiveType primType)
  {
  	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
  
@@ -788,9 +891,13 @@ index b66b7e5..a341fd4 100644
 +	}
 +#endif
  	flushCache();
++#ifdef LIBRW_PS5_EGL
++	glDrawArrays(primTypeMap[primType], first3DVertex, num3DVertices);
++#else
  	glDrawArrays(primTypeMap[primType], 0, num3DVertices);
++#endif
  }
-@@ -294,9 +360,21 @@ im3DRenderPrimitive(PrimitiveType primType)
+ 
  void
  im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndices)
  {
@@ -802,16 +909,25 @@ index b66b7e5..a341fd4 100644
 +		numIndices = numList;
 +	}
 +#endif
- 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
 +#ifdef LIBRW_PS5_EGL
-+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, numIndices*2, indices, GL_STREAM_DRAW);
++	uint32 firstIndex = streamData(&indexRing, indices, numIndices, 2);
 +#else
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
  	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
  	glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, numIndices*2, indices);
 +#endif
  
  	flushCache();
++#ifdef LIBRW_PS5_EGL
++	glDrawElementsBaseVertex(primTypeMap[primType], numIndices,
++	               GL_UNSIGNED_SHORT, (void*)(uintptr)(firstIndex*2), first3DVertex);
++#else
  	glDrawElements(primTypeMap[primType], numIndices,
+ 	               GL_UNSIGNED_SHORT, nil);
++#endif
+ }
+ 
+ void
 diff --git a/src/gl/gl3pipe.cpp b/src/gl/gl3pipe.cpp
 index 4df0b7c..ddd56b1 100644
 --- a/src/gl/gl3pipe.cpp

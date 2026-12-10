@@ -538,6 +538,8 @@ ProfServer(void *)
 	return NULL;
 }
 
+extern "C" void revc_fast_tls_init(void);
+
 // Test switches: KEY=VALUE lines in /app0/revc_env.txt.
 static void
 LoadTestEnv(void)
@@ -630,6 +632,7 @@ PS5_InitDiagnostics(const char *dataDir, const char *logDir)
 	PS5_Stage("diagnostics: getcwd done");
 	printf("data dir %s, cwd %s\n", dataDir, cwdp);
 	PS5_Stage("diagnostics: header printed");
+	revc_fast_tls_init();
 	LoadTestEnv();
 #else
 	printf("data dir %s, cwd %s, main at %p\n", dataDir, getcwd(cwd, sizeof(cwd)) ? cwd : "?", (void *)&main);
