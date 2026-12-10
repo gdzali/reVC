@@ -1803,7 +1803,13 @@ extern volatile int ps5Frames, ps5JoyId;
                         // Remote testing: with this file in the title folder,
                         // a new game starts by itself after a few seconds.
                         {
-                            static int autoStart = access("/app0/revc_autostart.txt", F_OK) == 0 ? 300 : 0;
+                            static int autoStart = -1;
+                            if(autoStart == -1){
+                                FILE *f = fopen("/app0/revc_autostart.txt", "r");
+                                autoStart = f ? 300 : 0;
+                                if(f) fclose(f);
+                                printf("autostart: %s\n", f ? "on" : "off");
+                            }
                             if(autoStart > 0 && --autoStart == 0){
                                 printf("autostart: starting a new game\n");
                                 FrontEndMenuManager.DoSettingsBeforeStartingAGame();
